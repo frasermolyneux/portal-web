@@ -21,7 +21,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="HtmlSanitizer" Version="11.0.26" />
+    <PackageReference Include="HtmlSanitizer" Version="11.0.74" />
     <PackageReference Include="XtremeIdiots.Redirect.Api.Client.V1" Version="1.0.29" />
     <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="2.23.0" />
     <PackageReference Include="Microsoft.ApplicationInsights.Profiler.AspNetCore" Version="3.0.1" />
@@ -35,8 +35,8 @@
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Monitor.Query" Version="1.7.1" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
-    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="7.1.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -53,10 +53,10 @@
     <PackageReference Include="MX.Api.Abstractions" Version="2.3.101" />
     <PackageReference Include="MX.Api.Client" Version="2.3.101" />
     <PackageReference Include="XtremeIdiots.Portal.Integrations.Servers.Api.Client.V1" Version="4.1.96" />
-    <PackageReference Include="XtremeIdiots.Portal.Settings.Contracts.V1" Version="5.0.12" />
-    <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="5.0.15" />
-    <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="5.0.15" />
-    <PackageReference Include="MX.GeoLocation.Api.Client.V1" Version="1.2.148" />
+    <PackageReference Include="XtremeIdiots.Portal.Settings.Contracts.V1" Version="5.0.16" />
+    <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="5.0.16" />
+    <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="5.0.16" />
+    <PackageReference Include="MX.GeoLocation.Api.Client.V1" Version="1.2.159" />
   </ItemGroup>
 
   <ItemGroup>
