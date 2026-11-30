@@ -73,6 +73,21 @@ the Repository API defaults that option to true for existing callers.
 The admin server embed loads history on tab activation and event/chat/map
 summaries only when expanded.
 
+### API cancellation and unavailable reads
+
+The API error wrapper propagates `OperationCanceledException` when
+`HttpContext.RequestAborted` is canceled, leaving disconnect handling to ASP.NET
+Core rather than manufacturing a 500 and recording an application error.
+Cancellation without a request abort still follows the existing error path;
+`TaskCanceledException` alone is not evidence of a client disconnect or a
+specific dependency timeout.
+
+Unread-notification counts and server-banner configuration reads return 503 when
+required data is unavailable, rather than a zero count or a partial banner list.
+An existing server configuration with no HTML banner remains a valid omission.
+When comparing release telemetry, separate request-abort 499s from genuine
+dependency failures and compare equivalent routes and observation windows.
+
 ### Feature Branch → PR → Merge Flow
 
 **Note**: This diagram shows the standard flow for `feature/*`, `bugfix/*`, and `hotfix/*` branches. For `copilot/*` branches, Terraform plans are skipped by default unless explicitly enabled with labels (see "Copilot Agent Flow" section below).

@@ -95,10 +95,15 @@ public abstract class BaseApiController(
 
             var result = await action().ConfigureAwait(false);
 
-            Logger.LogInformation("User {UserId} successfully completed API {ActionName} in {Controller}",
+            Logger.LogInformation("User {UserId} completed API {ActionName} in {Controller}",
                 userIdToLog, actionName, controllerName);
 
             return result;
+        }
+        catch (OperationCanceledException) when (HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            Logger.LogDebug("Request aborted during API {ActionName} in {Controller}", actionName, GetType().Name);
+            throw;
         }
         catch (Exception ex)
         {
