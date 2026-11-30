@@ -13,6 +13,7 @@ using Moq;
 using MX.Api.Abstractions;
 using MX.GeoLocation.Api.Client.V1;
 using MX.InvisionCommunity.Api.Abstractions;
+using System.Linq.Expressions;
 using System.Net;
 using XtremeIdiots.Portal.Integrations.Servers.Api.Client.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
@@ -77,6 +78,7 @@ internal sealed class PortalTestApplicationContext : IAsyncDisposable
             builder.Services.AddPortalTestAuthentication();
             ReplaceExternalApiClients(builder.Services);
             configureServices?.Invoke(builder.Services);
+            ConfigureLayoutNotificationDefaults(builder.Services);
             cancellationToken.ThrowIfCancellationRequested();
             return new PortalTestApplicationContext(builder, sqliteConnection, sqliteServiceProvider, diagnostics);
         }
@@ -178,5 +180,20 @@ internal sealed class PortalTestApplicationContext : IAsyncDisposable
         services.AddDbContext<IdentityDataContext>(options =>
             options.UseSqlite(sqliteConnection).UseInternalServiceProvider(sqliteServiceProvider));
         services.AddScoped<IIdentityDatabaseInitializer, TestIdentityDatabaseInitializer>();
+    }
+
+    private static void ConfigureLayoutNotificationDefaults(IServiceCollection services)
+    {
+        if (services.LastOrDefault(service => service.ServiceType == typeof(IRepositoryApiClient))?.ImplementationInstance
+            is not IMocked<IRepositoryApiClient> repository)
+            return;
+
+        var notifications = Mock.Get(repository.Mock.Object.Notifications.V1);
+        if (!notifications.Setups.Any(setup => setup.Expression.Body is MethodCallExpression call &&
+            call.Method.Name == nameof(notifications.Object.GetUnreadNotificationCount)))
+        {
+            notifications.Setup(api => api.GetUnreadNotificationCount(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new ApiResult<int>(HttpStatusCode.OK, new ApiResponse<int>(0)));
+        }
     }
 }

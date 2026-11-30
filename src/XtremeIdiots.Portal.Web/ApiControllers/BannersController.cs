@@ -103,7 +103,7 @@ public class BannersController(
 
             var configs = await configurationReadService.GetAsync(
                 serverIds, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if (integration && serverIds.Any(id => !configs.ContainsKey(id)))
+            if (serverIds.Any(id => !configs.ContainsKey(id)))
             {
                 Logger.LogWarning("Unable to retrieve all server banner configurations");
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, "Failed to retrieve server banner configurations");

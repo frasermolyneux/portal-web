@@ -39,9 +39,13 @@ public class NotificationsApiController(
                 .GetUnreadNotificationCount(Guid.Parse(userProfileId), cancellationToken)
                 .ConfigureAwait(false);
 
-            var count = response.Result?.Data ?? 0;
+            if (!response.IsSuccess || response.Result is null)
+            {
+                Logger.LogWarning("Cannot retrieve unread notification count: {StatusCode}", response.StatusCode);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, "Failed to retrieve unread notification count");
+            }
 
-            return Ok(new { count });
+            return Ok(new { count = response.Result.Data });
         }, nameof(GetUnreadCount)).ConfigureAwait(false);
     }
 
