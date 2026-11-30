@@ -184,7 +184,7 @@ XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#CreateRotationArchive
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#CreateRotationArchive#POST#api/integration/v1/downloads/rotation-archives#(XtremeIdiots.Portal.Web.Controllers.MapDownloadsController+RotationArchiveRequest,XtremeIdiots.Portal.Web.Services.MapExperienceService)|StateChange
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Grant#POST#MapDownloads/Grant#(XtremeIdiots.Redirect.Api.Abstractions.V1.CreateDownloadGrant)|StateChange
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Grant#POST#api/integration/v1/downloads/grants#(XtremeIdiots.Redirect.Api.Abstractions.V1.CreateDownloadGrant)|StateChange
-XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Index#GET#MapDownloads/Index#(XtremeIdiots.Portal.Web.Services.MapExperienceService,System.Nullable<System.Guid>)|BrowserPage
+XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Index#GET#MapDownloads/Index#(XtremeIdiots.Portal.Web.Services.MapExperienceService,System.Nullable<System.Guid>,System.Nullable<System.Guid>)|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Manifest#GET#MapDownloads/Manifest#(System.String,System.String,System.String)|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Manifest#GET#api/integration/v1/downloads/manifest#(System.String,System.String,System.String)|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.MapManagerController#DeleteMapFromHost#POST#MapManager/DeleteMapFromHost#(XtremeIdiots.Portal.Web.ViewModels.DeleteMapFromHostModel)|StateChange
