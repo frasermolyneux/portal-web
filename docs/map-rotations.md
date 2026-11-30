@@ -12,6 +12,14 @@ not used as a substitute. An observed snapshot can lag the running server and
 cannot be edited, assigned or deployed as a Portal-managed rotation. Map packs
 include only available custom map files.
 
+Public map rotations and server details also show separately applied CoD5 small,
+medium and large Portal-managed variants, labelled with their rotation name and
+configuration variable. These do not identify which playlist is currently live.
+Each variant has its own map-pack link; a variant-only server requires an explicit
+variant selection. Packs include only that variant's available custom map folders,
+once per folder even when its playlist repeats maps or uses multiple modes.
+Removed or no-longer-eligible variants cannot be used through an old download link.
+
 Rotation entries retain their order, including repeated maps. An entry can
 specify its own game mode; a blank entry mode inherits the rotation's default.
 

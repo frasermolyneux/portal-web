@@ -112,7 +112,7 @@
                                 or XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType.CallOfDuty4x
                                 or XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType.CallOfDuty5)
                             {
-                                <a id="si-rotationDownload" class="btn btn-primary btn-sm mt-3"
+                                <a id="si-rotationDownload" class="btn btn-primary btn-sm mt-3" hidden
                                    asp-controller="MapDownloads" asp-action="Index" asp-route-rotation="@serverId">Download map rotation ZIP</a>
                             }
                         </div>
@@ -167,6 +167,7 @@
                                 <i class="fa fa-spinner fa-spin"></i> Loading map rotation...
                             </div>
                             <div id="si-mapRotationError" class="text-center text-muted" style="display: none;"></div>
+                            <div id="si-managedVariants"></div>
                         </div>
                     </div>
                 </div>
@@ -324,43 +325,70 @@
 
         // ─── Map Rotation (loads once) ───
         (function() {
+            function appendMaps(maps, carousel, highlightCurrent) {
+                maps.forEach(function(map) {
+                    var isCurrent = highlightCurrent && currentMap && map.mapName.toLowerCase() === currentMap.toLowerCase();
+                    var card = $('<article>', { class: 'map-card' + (isCurrent ? ' border border-success border-2 rounded' : ''), role: 'listitem' });
+                    var img = $('<img>', {
+                        src: map.hasImage && map.mapImageUri ? map.mapImageUri : '/images/noimage.jpg',
+                        class: 'map-card-image', alt: map.mapTitle, loading: 'lazy',
+                        onerror: "this.src='/images/noimage.jpg'"
+                    });
+                    var body = $('<div>', { class: 'map-card-body' });
+                    var title = $('<div>', { class: 'map-card-title', title: map.mapTitle }).text(map.mapName);
+                    if (isCurrent) title.append(' <span class="badge bg-success">Current</span>');
+                    body.append(title);
+                    if (map.gameMode) body.append($('<div>', { class: 'small text-muted' }).text(map.gameMode));
+                    body.append($('<div>', { class: 'small' }).text(
+                        map.likes + ' likes · ' + map.dislikes + ' dislikes · ' + map.votes + ' votes'));
+                    body.append($('<div>', { class: 'small text-muted' }).text(
+                        map.votes ? map.approval + '% approval' + (map.votes < 5 ? ' · Low vote count' : '') : 'Not yet rated'));
+                    carousel.append(card.append(img).append(body));
+                });
+            }
             $.ajax({
                 type: 'GET',
                 url: '/Servers/GetPublicMapRotation/' + serverId,
                 success: function(result) {
+                    var variants = result.success ? result.managedVariants || [] : [];
+                    if (variants.length) {
+                        var variantsContainer = $('#si-managedVariants');
+                        variantsContainer.append($('<p>', { class: 'small text-muted' }).text(
+                            'Portal-managed variants are shown separately. No variant is identified as the currently live playlist.'));
+                        variants.forEach(function(variant) {
+                            var section = $('<section>', { class: 'mb-4' });
+                            var label = variant.rotationTitle + ' (' + variant.configVariableName + ')';
+                            section.attr('aria-label', label).append($('<h6>').text(label));
+                            var strip = $('<div>', { class: 'd-flex overflow-auto gap-2 pb-2', role: 'list', tabindex: 0 });
+                            appendMaps(variant.maps, strip, false);
+                            section.append(strip);
+                            @if (gs.GameType is XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType.CallOfDuty5)
+                            {
+                                <text>
+                                section.append($('<a>', { class: 'btn btn-primary btn-sm',
+                                    href: '/MapDownloads?rotation=' + encodeURIComponent(serverId) +
+                                        '&variant=' + encodeURIComponent(variant.mapRotationServerAssignmentId)
+                                }).text("Download this variant's map pack"));
+                                </text>
+                            }
+                            variantsContainer.append(section);
+                        });
+                        if (!result.maps?.length) {
+                            $('#si-mapRotationLoading').hide();
+                            $('#si-rotationDownload').prop('hidden', false).attr('href', '#maps').text('View managed rotation variants')
+                                .on('click', function(event) {
+                                    event.preventDefault();
+                                    document.getElementById('maps-tab').click();
+                                });
+                        }
+                    }
                     if (result.success && result.maps && result.maps.length > 0) {
+                        $('#si-rotationDownload').prop('hidden', false);
                         $('#si-rotationTitle').text(result.rotationTitle ? 'Map Rotation: ' + result.rotationTitle : 'Map Rotation');
                         var carousel = $('#si-mapRotationCarousel');
                         carousel.empty();
 
-                        result.maps.forEach(function(map) {
-                            var imgSrc = map.hasImage && map.mapImageUri ? map.mapImageUri : '/images/noimage.jpg';
-                            var isCurrent = currentMap && map.mapName.toLowerCase() === currentMap.toLowerCase();
-
-                            var card = $('<div>', { class: 'map-card' + (isCurrent ? ' border border-success border-2 rounded' : '') });
-                            var img = $('<img>', {
-                                src: imgSrc,
-                                class: 'map-card-image',
-                                alt: map.mapTitle,
-                                loading: 'lazy',
-                                onerror: "this.src='/images/noimage.jpg'"
-                            });
-                            var body = $('<div>', { class: 'map-card-body' });
-                            var title = $('<div>', { class: 'map-card-title', title: map.mapTitle });
-                            title.text(map.mapName);
-                            if (isCurrent) {
-                                title.append(' <span class="badge bg-success">Current</span>');
-                            }
-
-                            body.append(title);
-                            if (map.gameMode) body.append($('<div>', { class: 'small text-muted' }).text(map.gameMode));
-                            body.append($('<div>', { class: 'small' }).text(
-                                map.likes + ' likes · ' + map.dislikes + ' dislikes · ' + map.votes + ' votes'));
-                            body.append($('<div>', { class: 'small text-muted' }).text(
-                                map.votes ? map.approval + '% approval' + (map.votes < 5 ? ' · Low vote count' : '') : 'Not yet rated'));
-                            card.append(img).append(body);
-                            carousel.append(card);
-                        });
+                        appendMaps(result.maps, carousel, true);
 
                         $('#si-mapRotationLoading').hide();
                         carousel.css('display', '');
@@ -369,7 +397,7 @@
                         if (currentMap) {
                             carousel.find('.border-success')[0]?.scrollIntoView({ behavior: 'smooth', inline: 'center' });
                         }
-                    } else {
+                    } else if (!variants.length) {
                         $('#si-mapRotationLoading').hide();
                         $('#si-mapRotationError').text('No applied or server-observed rotation is available.').show();
                         $('#si-rotationDownload').hide();

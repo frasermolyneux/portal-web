@@ -145,16 +145,18 @@ public sealed class PublicMapsBrowserTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ServerDetails_ShowsObservedCurrentMapOrUnavailableRotation(bool hasRotation)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ServerDetails_ShowsObservedCurrentMapOrUnavailableRotation(bool hasRotation, bool hasVariants)
     {
         var repository = Repository();
         var server = Newtonsoft.Json.JsonConvert.DeserializeObject<GameServerDto>(
             Newtonsoft.Json.JsonConvert.SerializeObject(new
             {
                 GameServerId = serverId,
-                GameType = GameType.CallOfDuty4x,
+                GameType = GameType.CallOfDuty5,
                 Title = "Public server",
                 Hostname = "192.0.2.10",
                 QueryPort = 28960,
@@ -172,27 +174,106 @@ public sealed class PublicMapsBrowserTests
         await browser.Page.RouteAsync("**/Servers/GetLivePlayers/*", route => Json(route, new { data = Array.Empty<object>() }));
         await browser.Page.RouteAsync("**/Servers/GetPublicMapRotation/*", route => Json(route, new
         {
-            success = hasRotation,
+            success = hasRotation || hasVariants,
             maps = hasRotation
                 ? new[] { new { mapName = "Mp_CuStOm", mapTitle = "Custom", hasImage = false, gameMode = "DM", votes = 0 } }
-                : []
+                : [],
+            managedVariants = hasVariants ? new[] { new
+            {
+                mapRotationServerAssignmentId = serverId, rotationTitle = "Small maps", configVariableName = "scr_small_rotation",
+                maps = new[] { new { mapName = "Mp_CuStOm", gameMode = "war", mapImageUri = "" },
+                    new { mapName = "Mp_CuStOm", gameMode = "dm", mapImageUri = "" } }
+            } } : []
         }));
         var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/Servers/Details/{serverId}").AbsoluteUri);
         Assert.True(response?.Ok);
-        await browser.Page.Locator("#maps-tab").ClickAsync();
+        if (hasVariants && !hasRotation)
+        {
+            await Assertions.Expect(browser.Page.Locator("#si-rotationDownload")).ToHaveTextAsync("View managed rotation variants");
+            await browser.Page.Locator("#si-rotationDownload").ClickAsync();
+        }
+        else
+            await browser.Page.Locator("#maps-tab").ClickAsync();
 
         if (hasRotation)
         {
             await Assertions.Expect(browser.Page.Locator("#si-mapRotationCarousel .map-card")).ToContainTextAsync("Mp_CuStOm");
             await Assertions.Expect(browser.Page.Locator("#si-mapRotationCarousel .map-card .badge")).ToHaveTextAsync("Current");
+            await Assertions.Expect(browser.Page.Locator("#si-rotationDownload"))
+                .ToHaveAttributeAsync("href", $"/MapDownloads?rotation={serverId}");
         }
-        else
+
+        if (hasVariants)
+        {
+            await Assertions.Expect(browser.Page.Locator("#si-managedVariants h6").First).ToHaveTextAsync("Small maps (scr_small_rotation)");
+            await Assertions.Expect(browser.Page.Locator("#si-managedVariants .map-card")).ToHaveCountAsync(2);
+            await Assertions.Expect(browser.Page.Locator("#si-managedVariants .map-card")).ToContainTextAsync(["war", "dm"]);
+            await Assertions.Expect(browser.Page.Locator("#si-managedVariants .badge")).ToHaveCountAsync(0);
+            await Assertions.Expect(browser.Page.Locator("#si-managedVariants a"))
+                .ToHaveAttributeAsync("href", $"/MapDownloads?rotation={serverId}&variant={serverId}");
+            await Assertions.Expect(browser.Page.Locator("#si-mapRotationError")).ToBeHiddenAsync();
+        }
+        else if (!hasRotation)
         {
             await Assertions.Expect(browser.Page.Locator("#si-mapRotationError"))
                 .ToHaveTextAsync("No applied or server-observed rotation is available.");
             await Assertions.Expect(browser.Page.Locator("#si-rotationDownload")).ToBeHiddenAsync();
         }
 
+        browser.AssertNoBrowserErrors();
+    }
+
+    [Fact]
+    public async Task ManagedVariants_ShowSeparateCards_AndSubmitOnlyTheSelectedAssignment()
+    {
+        var repository = Repository();
+        var variantId = Guid.NewGuid();
+        repository.Setup(r => r.MapRotations.V1.GetPublicServerRotations(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<PublicServerRotationsDto>(HttpStatusCode.OK, new ApiResponse<PublicServerRotationsDto>(
+                new PublicServerRotationsDto
+                {
+                    Servers = [new()
+                {
+                    GameServerId = serverId, Title = "Managed server", GameType = GameType.CallOfDuty5,
+                    ManagedVariants = [new()
+                    {
+                        MapRotationServerAssignmentId = variantId, RotationTitle = "Small maps",
+                        ConfigVariableName = "scr_small_rotation",
+                        Maps = [new() { MapName = "mp_custom", GameMode = "war" },
+                            new() { MapName = "mp_custom", GameMode = "dm" }]
+                    }, new()
+                    {
+                        MapRotationServerAssignmentId = Guid.NewGuid(), RotationTitle = "Large maps",
+                        ConfigVariableName = "scr_large_rotation", Maps = [new() { MapName = "mp_large" }]
+                    }]
+                }]
+                })));
+        var fake = new FakeRedirectApiClient().WithData("Collection", RedirectDtoFactory.CreateCatalogue(new ContentEntry(
+            "redirect/cod5/usermaps/mp_custom", "mp_custom", true, 123, DateTimeOffset.UnixEpoch, "v1", null)))
+            .WithData("CreateArchive", RedirectDtoFactory.CreateArchive(status: "complete"));
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, services =>
+        {
+            services.AddSingleton(repository.Object);
+            services.AddSingleton<IRedirectApiClient>(fake);
+        });
+        await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, "/Maps/Rotations").AbsoluteUri);
+        var small = browser.Page.GetByRole(AriaRole.Region, new() { Name = "Small maps (scr_small_rotation)", Exact = true });
+        await Assertions.Expect(small.Locator(".public-map-card")).ToHaveCountAsync(2);
+        await Assertions.Expect(small.Locator(".public-map-card")).ToContainTextAsync(["war", "dm"]);
+        await Assertions.Expect(small).Not.ToContainTextAsync("mp_large");
+        await small.GetByRole(AriaRole.Link).ClickAsync();
+        await Assertions.Expect(browser.Page.Locator("#rotationPreview")).ToContainTextAsync("Small maps (scr_small_rotation)");
+        await Assertions.Expect(browser.Page.Locator("#rotationPreview .public-map-card")).ToHaveCountAsync(1);
+        await Assertions.Expect(browser.Page.Locator("#rotationPreview")).Not.ToContainTextAsync("mp_large");
+        var submitted = browser.Page.WaitForRequestAsync(request => request.Url.EndsWith("/MapDownloads/CreateRotationArchive", StringComparison.Ordinal));
+        await browser.Page.GetByRole(AriaRole.Button, new() { Name = "Prepare map pack", Exact = true }).ClickAsync();
+        using var payload = System.Text.Json.JsonDocument.Parse((await submitted).PostData!);
+        Assert.Equal(variantId, payload.RootElement.GetProperty("variant").GetGuid());
+        await Assertions.Expect(browser.Page.Locator("#downloadTasks")).ToContainTextAsync("ZIP ready to save");
+        await Assertions.Expect(browser.Page.Locator("#downloadTasks")).ToContainTextAsync("Small maps (scr_small_rotation)");
+        Assert.Contains("CreateArchive:redirect/cod5/usermaps/mp_custom", fake.Calls);
+        await browser.Page.ReloadAsync();
+        await Assertions.Expect(browser.Page.Locator("#downloadTasks")).ToContainTextAsync("Small maps (scr_small_rotation)");
         browser.AssertNoBrowserErrors();
     }
 

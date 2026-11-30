@@ -9,6 +9,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.LiveStatus;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.MapRotations;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Maps;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
+using XtremeIdiots.Portal.Web.Extensions;
 using XtremeIdiots.Portal.Web.Services;
 
 namespace XtremeIdiots.Portal.Web.Tests.Services;
@@ -76,6 +77,38 @@ public sealed class MapExperienceServiceTests : IDisposable
             setup.ReturnsAsync(new ApiResult<CollectionModel<GameServerLiveStatusDto>>(HttpStatusCode.ServiceUnavailable));
         var service = CreateService();
         Assert.Equal("Fallback name", Assert.Single((await service.Rotations(CancellationToken.None)).Servers).Title);
+    }
+
+    [Fact]
+    public void RotationSelection_PreservesLegacyRotationAlongsideManagedVariants()
+    {
+        var assignmentId = Guid.NewGuid();
+        var rotationId = Guid.NewGuid();
+        var server = new PublicServerRotationDto
+        {
+            Maps = [new() { MapName = "mp_observed" }],
+            IsObservedHistory = true,
+            Source = RotationSource.ServerObserved,
+            ObservedAt = DateTime.UtcNow,
+            ManagedVariants = [new()
+            {
+                MapRotationId = rotationId, MapRotationServerAssignmentId = assignmentId,
+                RotationTitle = "Small", ConfigVariableName = "scr_small_rotation",
+                Maps = [new() { MapName = "mp_small" }]
+            }]
+        };
+        Assert.Same(server, server.SelectPublicRotation(null));
+        Assert.Equal("mp_observed", Assert.Single(server.SelectPublicRotation(null)!.Maps).MapName);
+        var selected = server.SelectPublicRotation(assignmentId)!;
+        Assert.Equal("mp_small", Assert.Single(selected.Maps).MapName);
+        Assert.Equal(rotationId, selected.MapRotationId);
+        Assert.Equal(assignmentId, selected.MapRotationServerAssignmentId);
+        Assert.Equal(RotationSource.PortalManaged, selected.Source);
+        Assert.False(selected.IsObservedHistory);
+        Assert.Null(selected.ObservedAt);
+        Assert.Empty(selected.ManagedVariants);
+        Assert.Null(server.SelectPublicRotation(Guid.NewGuid()));
+        Assert.True(server.IsObservedHistory);
     }
 
     [Fact]

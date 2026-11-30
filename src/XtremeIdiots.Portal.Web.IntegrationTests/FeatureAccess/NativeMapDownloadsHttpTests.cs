@@ -62,6 +62,88 @@ public sealed partial class NativeMapDownloadsHttpTests
     }
 
     [Fact]
+    public async Task ManagedVariants_PreserveSeparatePlaylists_AndRequireExactSelectionForPacks()
+    {
+        await using var host = await CreateHost();
+        var id = Guid.NewGuid();
+        var variants = new[] { "small", "med", "large" }.Select((size, index) => new PublicManagedRotationVariantDto
+        {
+            MapRotationId = Guid.NewGuid(),
+            MapRotationServerAssignmentId = Guid.NewGuid(),
+            RotationTitle = $"Playlist {index}",
+            ConfigVariableName = $"scr_{size}_rotation",
+            Maps = [new() { MapName = $"mp_{size}", GameMode = "war" },
+                new() { MapName = "mp_shared", GameMode = "dm" },
+                new() { MapName = $"mp_{size}", GameMode = "sd" }]
+        }).ToList();
+        SetRotation(host, new PublicServerRotationDto
+        {
+            GameServerId = id, Title = "Managed server", GameType = GameType.CallOfDuty5, ManagedVariants = variants
+        });
+        var fake = host.Services.GetRequiredService<FakeRedirectApiClient>();
+        fake.WithData("Collection", RedirectDtoFactory.CreateCatalogue(
+            [.. new[] { "mp_small", "mp_med", "mp_large", "mp_shared" }.Select(name =>
+                new ContentEntry($"redirect/cod5/usermaps/{name}", name, true, 100, DateTimeOffset.UnixEpoch, "v1", null))]))
+            .WithData("CreateArchive", RedirectDtoFactory.CreateArchive(status: "complete"));
+
+        using var rotations = await host.Client.GetAsync("/Maps/Rotations");
+        Assert.Equal(HttpStatusCode.OK, rotations.StatusCode);
+        var html = await rotations.Content.ReadAsStringAsync();
+        foreach (var variant in variants)
+        {
+            Assert.Contains(variant.ConfigVariableName, html, StringComparison.Ordinal);
+            Assert.Contains($"variant={variant.MapRotationServerAssignmentId}", html, StringComparison.Ordinal);
+        }
+
+        using var projectionResponse = await host.Client.GetAsync($"/Servers/GetPublicMapRotation/{id}");
+        using var projection = System.Text.Json.JsonDocument.Parse(await projectionResponse.Content.ReadAsStringAsync());
+        Assert.Empty(projection.RootElement.GetProperty("maps").EnumerateArray());
+        var playlists = projection.RootElement.GetProperty("managedVariants").EnumerateArray().ToArray();
+        Assert.Equal(3, playlists.Length);
+        for (var index = 0; index < variants.Count; index++)
+        {
+            Assert.Equal(variants[index].RotationTitle, playlists[index].GetProperty("rotationTitle").GetString());
+            Assert.Equal(variants[index].Maps.Select(map => map.MapName),
+                playlists[index].GetProperty("maps").EnumerateArray().Select(map => map.GetProperty("mapName").GetString()));
+            Assert.Equal(["war", "dm", "sd"],
+                playlists[index].GetProperty("maps").EnumerateArray().Select(map => map.GetProperty("gameMode").GetString()!).ToArray());
+        }
+
+        using var missing = await host.Client.GetAsync($"/MapDownloads?rotation={id}");
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        using var invalid = await host.Client.GetAsync($"/MapDownloads?rotation={id}&variant={Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, invalid.StatusCode);
+        using var omittedRequest = await Post(host, "/MapDownloads/CreateRotationArchive", new { gameServerId = id }, true);
+        using var omitted = await host.Client.SendAsync(omittedRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, omitted.StatusCode);
+        using var staleRequest = await Post(host, "/MapDownloads/CreateRotationArchive",
+            new { gameServerId = id, variant = Guid.NewGuid() }, true);
+        using var stale = await host.Client.SendAsync(staleRequest);
+        Assert.Equal(HttpStatusCode.NotFound, stale.StatusCode);
+        Assert.Empty(fake.Calls);
+
+        foreach (var variant in variants)
+        {
+            using var preview = await host.Client.GetAsync($"/MapDownloads?rotation={id}&variant={variant.MapRotationServerAssignmentId}");
+            Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+            var pack = await preview.Content.ReadAsStringAsync();
+            Assert.Contains(variant.ConfigVariableName, pack, StringComparison.Ordinal);
+            Assert.Single(Regex.Matches(pack, $"<h6>{variant.Maps[0].MapName}</h6>"));
+            foreach (var other in variants.Where(other => other != variant))
+                Assert.DoesNotContain(other.Maps[0].MapName, pack, StringComparison.Ordinal);
+            using var request = await Post(host, "/MapDownloads/CreateRotationArchive",
+                new { gameServerId = id, variant = variant.MapRotationServerAssignmentId }, true);
+            using var response = await host.Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var archive = fake.Calls.Last(call => call.StartsWith("CreateArchive:", StringComparison.Ordinal));
+            foreach (var name in variant.Maps.Select(map => map.MapName).Distinct())
+                Assert.Single(Regex.Matches(archive, Regex.Escape($"redirect/cod5/usermaps/{name}")));
+            foreach (var other in variants.Where(other => other != variant))
+                Assert.DoesNotContain(other.Maps[0].MapName, archive, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task ServerRotation_PreservesRepositoryEntryOrderAndDuplicates()
     {
         await using var host = await CreateHost();

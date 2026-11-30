@@ -6,6 +6,26 @@ namespace XtremeIdiots.Portal.Web.Extensions;
 
 public static class MapRotationDtoExtensions
 {
+    public static PublicServerRotationDto? SelectPublicRotation(this PublicServerRotationDto server, Guid? variant)
+    {
+        if (!variant.HasValue)
+            return server.Maps.Count > 0 || server.ManagedVariants.Count == 0 ? server : null;
+
+        var selected = server.ManagedVariants.SingleOrDefault(item => item.MapRotationServerAssignmentId == variant);
+        return selected is null ? null : server with
+        {
+            RotationTitle = $"{selected.RotationTitle} ({selected.ConfigVariableName})",
+            MapRotationId = selected.MapRotationId,
+            MapRotationServerAssignmentId = selected.MapRotationServerAssignmentId,
+            Source = RotationSource.PortalManaged,
+            ObservedAt = null,
+            IsAvailable = true,
+            IsObservedHistory = false,
+            Maps = selected.Maps,
+            ManagedVariants = []
+        };
+    }
+
     public static bool IsMainRotation(this MapRotationServerAssignmentDto assignment)
     {
         return string.Equals(assignment.ConfigVariableName, "sv_maprotation", StringComparison.OrdinalIgnoreCase);
