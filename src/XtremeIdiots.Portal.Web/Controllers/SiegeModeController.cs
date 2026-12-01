@@ -226,7 +226,7 @@ public sealed class SiegeModeController(
             var requested = batch.ToHashSet();
             foreach (var session in current.Result.Data.Items)
             {
-                if (!requested.Contains(session.GameServerId) || !sessions.TryAdd(session.GameServerId, session))
+                if (session is null || !requested.Contains(session.GameServerId) || !sessions.TryAdd(session.GameServerId, session))
                 {
                     Logger.LogWarning("Invalid Siege Mode banner session scope or duplicate server");
                     return StatusCode(StatusCodes.Status503ServiceUnavailable);

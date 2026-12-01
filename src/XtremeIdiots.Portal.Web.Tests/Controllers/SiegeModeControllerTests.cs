@@ -261,6 +261,7 @@ public sealed class SiegeModeControllerTests
     [InlineData("missing")]
     [InlineData("foreign")]
     [InlineData("duplicate")]
+    [InlineData("null")]
     [InlineData("throw")]
     [InlineData("api-throw")]
     [InlineData("timeout")]
@@ -283,6 +284,7 @@ public sealed class SiegeModeControllerTests
                 "failure" => new ApiResult<CollectionModel<SiegeSessionDto>>(HttpStatusCode.ServiceUnavailable),
                 "missing" => new ApiResult<CollectionModel<SiegeSessionDto>>(HttpStatusCode.OK),
                 "foreign" => Sessions(new SiegeSessionDto { GameServerId = Guid.NewGuid() }),
+                "null" => Sessions(null!),
                 _ => Sessions(new SiegeSessionDto { GameServerId = serverId }, new SiegeSessionDto { GameServerId = serverId })
             });
 
