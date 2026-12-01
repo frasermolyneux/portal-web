@@ -165,6 +165,20 @@ public sealed class SiegeModeController(
     [HttpGet]
     public async Task<IActionResult> Banner(CancellationToken cancellationToken)
     {
+        try
+        {
+            return await GetBanner(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException ||
+            ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            Logger.LogWarning(ex, "Cannot retrieve Siege Mode banner data");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private async Task<IActionResult> GetBanner(CancellationToken cancellationToken)
+    {
         var servers = new List<GameServerDto>();
         var seen = new HashSet<Guid>();
         const int pageSize = 100;
@@ -179,7 +193,7 @@ public sealed class SiegeModeController(
             }
 
             var items = page.Result.Data.Items.ToArray();
-            if (items.Any(server => !seen.Add(server.GameServerId)))
+            if (items.Any(server => server.GameServerId == Guid.Empty || !seen.Add(server.GameServerId)))
             {
                 Logger.LogWarning("Duplicate server in Siege Mode banner listing");
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
@@ -190,23 +204,39 @@ public sealed class SiegeModeController(
                 break;
         }
 
-        var active = new List<SiegeModeBannerItem>();
+        var authorized = new List<GameServerDto>();
         foreach (var server in servers)
         {
-            if (!(await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
-                continue;
-            var current = await repository.SiegeMode.V1.GetCurrentSession(server.GameServerId, cancellationToken).ConfigureAwait(false);
-            if (current.IsNotFound)
-                continue;
-            if (!current.IsSuccess || current.Result?.Data is not { } session)
+            cancellationToken.ThrowIfCancellationRequested();
+            if ((await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
+                authorized.Add(server);
+        }
+
+        var sessions = new Dictionary<Guid, SiegeSessionDto>();
+        foreach (var batch in authorized.Select(server => server.GameServerId).Chunk(1000))
+        {
+            var current = await repository.SiegeMode.V1.GetCurrentSessions(
+                new CurrentSiegeSessionsQueryDto { GameServerIds = batch }, cancellationToken).ConfigureAwait(false);
+            if (!current.IsSuccess || current.Result?.Data?.Items is null)
             {
-                Logger.LogWarning("Cannot retrieve Siege Mode banner status for {ServerId}: {StatusCode}", server.GameServerId, current.StatusCode);
+                Logger.LogWarning("Cannot retrieve Siege Mode banner statuses: {StatusCode}", current.StatusCode);
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 
-            active.Add(new SiegeModeBannerItem(server.GameServerId, server.Title, session));
+            var requested = batch.ToHashSet();
+            foreach (var session in current.Result.Data.Items)
+            {
+                if (!requested.Contains(session.GameServerId) || !sessions.TryAdd(session.GameServerId, session))
+                {
+                    Logger.LogWarning("Invalid Siege Mode banner session scope or duplicate server");
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+            }
         }
 
+        var active = authorized.Where(server => sessions.ContainsKey(server.GameServerId))
+            .Select(server => new SiegeModeBannerItem(server.GameServerId, server.Title, sessions[server.GameServerId]))
+            .ToList();
         return PartialView("_Banner", active);
     }
 
