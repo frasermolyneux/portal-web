@@ -197,6 +197,8 @@ public sealed class PublicMapsBrowserTests
 
         if (hasRotation)
         {
+            await Assertions.Expect(browser.Page.Locator("#si-mapRotationCarousel")).ToHaveAttributeAsync("role", "list");
+            await Assertions.Expect(browser.Page.Locator("#si-mapRotationCarousel .map-card")).ToHaveAttributeAsync("role", "listitem");
             await Assertions.Expect(browser.Page.Locator("#si-mapRotationCarousel .map-card")).ToContainTextAsync("Mp_CuStOm");
             await Assertions.Expect(browser.Page.Locator("#si-mapRotationCarousel .map-card .badge")).ToHaveTextAsync("Current");
             await Assertions.Expect(browser.Page.Locator("#si-rotationDownload"))
