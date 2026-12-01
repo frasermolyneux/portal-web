@@ -61,7 +61,8 @@ public sealed class MapExperienceService(
         var rotations = await Rotations(cancellationToken).ConfigureAwait(false);
         return rotations with
         {
-            Servers = [.. rotations.Servers.Where(server => server.GameType != GameType.Unknown && server.Maps.Count > 0)]
+            Servers = [.. rotations.Servers.Where(server => server.GameType != GameType.Unknown &&
+                (server.Maps.Count > 0 || server.ManagedVariants.Any(variant => variant.Maps.Count > 0)))]
         };
     }
 

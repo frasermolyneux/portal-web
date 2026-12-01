@@ -19,12 +19,13 @@ public sealed class MapDownloadsController(IRedirectApiClient redirect) : Contro
 {
     [HttpGet]
     [AllowAnonymous]
-    public async Task<IActionResult> Index([FromServices] MapExperienceService maps, Guid? rotation = null, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Index([FromServices] MapExperienceService maps, Guid? rotation = null, Guid? variant = null,
+        CancellationToken cancellationToken = default)
     {
         if (!ModelState.IsValid)
             return BadRequest();
         if (!rotation.HasValue)
-            return View();
+            return variant.HasValue ? BadRequest() : View();
         var client = PortalClient(out var error);
         if (client is null)
             return error!;
@@ -34,6 +35,12 @@ public sealed class MapDownloadsController(IRedirectApiClient redirect) : Contro
                 .SingleOrDefault(server => server.GameServerId == rotation);
             if (server is null)
                 return NotFound();
+            if (!variant.HasValue && server.Maps.Count == 0 && server.ManagedVariants.Count > 0)
+                return BadRequest("Choose a managed rotation variant before downloading a map pack.");
+            server = server.SelectPublicRotation(variant);
+            if (server is null)
+                return NotFound();
+            ViewData["RotationVariant"] = variant;
             if (server.GameType is not (GameType.CallOfDuty4 or GameType.CallOfDuty4x or GameType.CallOfDuty5))
                 return BadRequest("Map packs are available for COD4, COD4x and COD5.");
             var game = server.GameType == GameType.CallOfDuty5 ? "cod5" : "cod4";
@@ -95,7 +102,7 @@ public sealed class MapDownloadsController(IRedirectApiClient redirect) : Contro
         });
     }
 
-    public sealed record RotationArchiveRequest(Guid GameServerId);
+    public sealed record RotationArchiveRequest(Guid GameServerId, Guid? Variant = null);
 
     [HttpPost("/MapDownloads/CreateRotationArchive")]
     [HttpPost("/api/integration/v1/downloads/rotation-archives")]
@@ -117,6 +124,11 @@ public sealed class MapDownloadsController(IRedirectApiClient redirect) : Contro
             return StatusCode(503, new { message = "Map rotations are temporarily unavailable. Please try again later." });
         }
 
+        if (server is null)
+            return NotFound();
+        if (!request.Variant.HasValue && server.Maps.Count == 0 && server.ManagedVariants.Count > 0)
+            return BadRequest(new { message = "Choose a managed rotation variant before downloading a map pack." });
+        server = server.SelectPublicRotation(request.Variant);
         if (server is null)
             return NotFound();
         if (server.GameType is not (GameType.CallOfDuty4 or GameType.CallOfDuty4x or GameType.CallOfDuty5))

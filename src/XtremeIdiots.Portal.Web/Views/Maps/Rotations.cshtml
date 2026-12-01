@@ -41,7 +41,7 @@
                 <h5><game-type-icon game="@server.GameType" size="24" />
                     <a asp-controller="Servers" asp-action="Details" asp-route-id="@server.GameServerId">@server.Title</a></h5>
                 <div class="ibox-tools">
-                    @if (server.GameType is GameType.CallOfDuty4 or GameType.CallOfDuty4x or GameType.CallOfDuty5)
+                    @if (server.Maps.Count > 0 && server.GameType is (GameType.CallOfDuty4 or GameType.CallOfDuty4x or GameType.CallOfDuty5))
                     {
                         <a class="btn btn-primary btn-sm" asp-controller="MapDownloads" asp-action="Index"
                            asp-route-rotation="@server.GameServerId">Download map pack</a>
@@ -49,8 +49,24 @@
                 </div>
             </div>
             <div class="ibox-content">
-                <p class="small text-muted">This server's map rotation</p>
-                <partial name="_PublicMapCards" model="server.Maps" />
+                @if (server.Maps.Count > 0)
+                {
+                    <p class="small text-muted">This server's map rotation</p>
+                    <partial name="_PublicMapCards" model="server.Maps" />
+                }
+                @if (server.ManagedVariants.Count > 0)
+                {
+                    <p class="small text-muted">Portal-managed variants are shown separately. No variant is identified as the currently live playlist.</p>
+                    @foreach (var variant in server.ManagedVariants)
+                    {
+                        <section aria-label="@($"{variant.RotationTitle} ({variant.ConfigVariableName})")" class="mb-4">
+                            <h6>@variant.RotationTitle <span class="text-muted">(@variant.ConfigVariableName)</span></h6>
+                            <partial name="_PublicMapCards" model="variant.Maps" />
+                            <a class="btn btn-primary btn-sm mt-2" asp-controller="MapDownloads" asp-action="Index"
+                               asp-route-rotation="@server.GameServerId" asp-route-variant="@variant.MapRotationServerAssignmentId">Download this variant's map pack</a>
+                        </section>
+                    }
+                }
             </div>
         </section>
     }

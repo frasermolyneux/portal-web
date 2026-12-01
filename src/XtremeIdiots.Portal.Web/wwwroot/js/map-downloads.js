@@ -199,7 +199,7 @@
     async function store(task, remove = false) {
         const db = await database;
         if (!db) return;
-        const { id, owner, resource, name, version: fileVersion, offset, total, handle, expires, job, invalidated } = task;
+        const { id, owner, resource, name, context, version: fileVersion, offset, total, handle, expires, job, invalidated } = task;
         const integrity = handle ? task.integrity || [] : undefined;
         try {
             await new Promise(resolve => {
@@ -216,7 +216,7 @@
                         if (!existing && task.persisted) { retireTask(task); return; }
                         const value = !handle && existing?.integrity != null
                             ? { ...existing, job, expires }
-                            : { id, owner, resource, name, version: fileVersion, offset, total, handle, expires, job, integrity, invalidated };
+                            : { id, owner, resource, name, context, version: fileVersion, offset, total, handle, expires, job, integrity, invalidated };
                         objectStore.put(value);
                     } catch { transaction.abort(); }
                 };
@@ -233,7 +233,7 @@
         }
         const focusedLabel = task.element.contains(document.activeElement) ? document.activeElement.textContent : null;
         const heading = document.createElement('strong');
-        heading.textContent = task.name;
+        heading.textContent = task.context ? `${task.context} · ${task.name}` : task.name;
         heading.tabIndex = -1;
         const text = document.createElement('p');
         text.className = 'mb-2';
@@ -276,9 +276,11 @@
     }
     async function createZip(paths, serverId = null) {
         if (!member || !serverId && (paths.length < 1 || paths.length > 100)) return;
-        const task = newTask({ name: serverId ? 'Rotation ZIP' : `ZIP: ${paths.map(value => value.split('/').pop()).join(', ')}`, state: 'Submitting ZIP…', busy: true });
+        const task = newTask({ name: serverId ? 'Rotation ZIP' : `ZIP: ${paths.map(value => value.split('/').pop()).join(', ')}`,
+            context: serverId ? root.dataset.rotationLabel : null, state: 'Submitting ZIP…', busy: true });
         try {
-            const job = await api(serverId ? 'CreateRotationArchive' : 'CreateArchive', serverId ? { gameServerId: serverId } : { paths }, true);
+            const job = await api(serverId ? 'CreateRotationArchive' : 'CreateArchive', serverId
+                ? { gameServerId: serverId, variant: root.dataset.rotationVariant || null } : { paths }, true);
             if (!tasks.has(task.id)) return;
             paths.forEach(value => selected.delete(value)); updateSelection();
             task.job = job.id; task.expires = job.expiresUtc;

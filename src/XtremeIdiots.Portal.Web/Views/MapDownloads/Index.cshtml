@@ -6,6 +6,8 @@
 }
 <div class="wrapper wrapper-content animated fadeInRight" id="mapDownloads"
      data-rotation-ready="@(Model?.Maps.Count > 0 ? "true" : "false")"
+     data-rotation-variant="@ViewData["RotationVariant"]"
+     data-rotation-label="@(Model is null ? "" : $"{Model.Title}: {Model.RotationTitle ?? "Map rotation"}")"
      data-member="@(User.Identity?.IsAuthenticated == true ? User.XtremeIdiotsId() : "")">
     <div class="ibox">
         <div class="ibox-title native-download-header">
@@ -20,7 +22,15 @@
             {
                 <section id="rotationPreview" aria-label="Maps to download">
                     <h3><game-type-icon game="@Model.GameType" size="24" /> @Model.Title</h3>
-                    <p>Get the maps in this server's rotation, ready for your next game.</p>
+                    @if (ViewData["RotationVariant"] is Guid)
+                    {
+                        <h4>@Model.RotationTitle</h4>
+                        <p>This pack is for this Portal-managed variant only. It does not identify the currently live playlist.</p>
+                    }
+                    else
+                    {
+                        <p>Get the maps in this server's rotation, ready for your next game.</p>
+                    }
                     <p>This pack includes the @Model.Maps.Count extra maps shown below. Maps already included with your game don't need downloading. Server mods are not included.</p>
                     @if (Model.Maps.Count > 0)
                     {

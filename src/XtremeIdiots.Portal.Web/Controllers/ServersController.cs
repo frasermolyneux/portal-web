@@ -218,7 +218,25 @@ public class ServersController(
                     map.Approval
                 }),
                 rotationTitle = rotation.RotationTitle,
-                rotation.IsObservedHistory
+                rotation.IsObservedHistory,
+                managedVariants = rotation.ManagedVariants.Select(variant => new
+                {
+                    variant.MapRotationServerAssignmentId,
+                    variant.RotationTitle,
+                    variant.ConfigVariableName,
+                    maps = variant.Maps.Select(map => new
+                    {
+                        map.MapName,
+                        map.GameMode,
+                        mapTitle = map.MapName,
+                        map.MapImageUri,
+                        hasImage = !string.IsNullOrWhiteSpace(map.MapImageUri),
+                        map.Likes,
+                        map.Dislikes,
+                        map.Votes,
+                        map.Approval
+                    })
+                })
             });
         }, nameof(GetPublicMapRotation)).ConfigureAwait(false);
     }
