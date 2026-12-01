@@ -82,6 +82,12 @@ Cancellation without a request abort still follows the existing error path;
 `TaskCanceledException` alone is not evidence of a client disconnect or a
 specific dependency timeout.
 
+The Siege banner authorizes each server before issuing sequential, bounded
+Repository current-session batches (up to 1,000 IDs); an empty scope makes no
+session request. Results are fetched on every poll, and missing sessions mean
+inactive, while failed or invalid batch responses return 503. Deploy the
+compatible Repository API before the Web consumer.
+
 Unread-notification counts and server-banner configuration reads return 503 when
 required data is unavailable, rather than a zero count or a partial banner list.
 An existing server configuration with no HTML banner remains a valid omission.

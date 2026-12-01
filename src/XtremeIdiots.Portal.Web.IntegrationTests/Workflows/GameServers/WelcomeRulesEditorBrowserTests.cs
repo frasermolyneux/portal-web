@@ -1000,6 +1000,8 @@ public sealed class WelcomeRulesEditorBrowserTests
             query.ToUtc == new DateTime(2026, 1, 2, 10, 0, 0, DateTimeKind.Utc) &&
             query.SkipEntries == 20), It.IsAny<CancellationToken>()), Times.Once);
         await page.Locator($"[data-execution-id='{items[20].ExecutionId}'] summary").ClickAsync();
+        await Assertions.Expect(page.Locator($"[data-execution-id='{items[20].ExecutionId}'] [data-flow-content]"))
+            .ToContainTextAsync("Individual condition results are not available");
         await page.GetByRole(AriaRole.Link, new() { Name = "Open full execution page" }).ClickAsync();
         await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Rules Execution Flow" })).ToBeVisibleAsync();
         await page.GetByRole(AriaRole.Link, new() { Name = "Back to audit" }).ClickAsync();

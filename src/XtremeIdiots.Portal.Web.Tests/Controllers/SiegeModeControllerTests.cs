@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using MX.Api.Abstractions;
+using MX.Api.Client;
 using MX.Observability.ApplicationInsights.Auditing;
 using Newtonsoft.Json;
 using System.Net;
@@ -193,6 +194,134 @@ public sealed class SiegeModeControllerTests
         Assert.IsType<RedirectToActionResult>(await CreateSut().Extend(serverId, sessionId, operationId, 60, default));
         repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task Banner_QueriesOnlyAuthorizedServersAndPreservesOrder()
+    {
+        var servers = new[]
+        {
+            Server(Guid.NewGuid(), GameType.CallOfDuty4, "First"),
+            Server(Guid.NewGuid(), GameType.CallOfDuty2, "Forbidden"),
+            Server(Guid.NewGuid(), GameType.CallOfDuty4, "Inactive"),
+            Server(Guid.NewGuid(), GameType.CallOfDuty4, "Last")
+        };
+        SetupBannerServers(servers);
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.CallOfDuty4, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Success());
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.CallOfDuty2, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Failed());
+        repository.Setup(r => r.SiegeMode.V1.GetCurrentSessions(
+                It.Is<CurrentSiegeSessionsQueryDto>(q => q.GameServerIds.SequenceEqual(new[] { servers[0].GameServerId, servers[2].GameServerId, servers[3].GameServerId })),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Sessions(new SiegeSessionDto { GameServerId = servers[3].GameServerId },
+                new SiegeSessionDto { GameServerId = servers[0].GameServerId }));
+
+        var result = Assert.IsType<PartialViewResult>(await CreateSut().Banner(default));
+
+        Assert.Equal(new[] { "First", "Last" }, Assert.IsType<List<SiegeModeBannerItem>>(result.Model).Select(item => item.ServerName));
+        repository.Verify(r => r.SiegeMode.V1.GetCurrentSessions(It.IsAny<CurrentSiegeSessionsQueryDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        repository.Verify(r => r.SiegeMode.V1.GetCurrentSession(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Banner_EmptyAuthorizedScopeDoesNotQuerySessions()
+    {
+        SetupBannerServers([Server(serverId, GameType.CallOfDuty4, "Forbidden")]);
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.CallOfDuty4, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Failed());
+
+        var result = Assert.IsType<PartialViewResult>(await CreateSut().Banner(default));
+
+        Assert.Empty(Assert.IsType<List<SiegeModeBannerItem>>(result.Model));
+        repository.Verify(r => r.SiegeMode.V1.GetCurrentSessions(It.IsAny<CurrentSiegeSessionsQueryDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Banner_ChunksAuthorizedIdsWithoutConcurrentRequests()
+    {
+        var servers = Enumerable.Range(0, 1001).Select(i => Server(Guid.NewGuid(), GameType.CallOfDuty4, $"Server {i}")).ToArray();
+        SetupBannerServers(servers);
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.CallOfDuty4, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Success());
+        var batches = new List<Guid[]>();
+        repository.Setup(r => r.SiegeMode.V1.GetCurrentSessions(It.IsAny<CurrentSiegeSessionsQueryDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CurrentSiegeSessionsQueryDto query, CancellationToken _) =>
+            {
+                batches.Add(query.GameServerIds);
+                return Sessions();
+            });
+
+        Assert.IsType<PartialViewResult>(await CreateSut().Banner(default));
+        Assert.Equal(new[] { 1000, 1 }, batches.Select(batch => batch.Length));
+        Assert.Equal(servers.Select(server => server.GameServerId), batches.SelectMany(batch => batch));
+    }
+
+    [Theory]
+    [InlineData("failure")]
+    [InlineData("missing")]
+    [InlineData("foreign")]
+    [InlineData("duplicate")]
+    [InlineData("null")]
+    [InlineData("throw")]
+    [InlineData("api-throw")]
+    [InlineData("timeout")]
+    public async Task Banner_BatchFailuresDoNotAppearInactive(string scenario)
+    {
+        SetupBannerServers([Server(serverId, GameType.CallOfDuty4, "Allowed")]);
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.CallOfDuty4, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Success());
+        var setup = repository.Setup(r => r.SiegeMode.V1.GetCurrentSessions(It.IsAny<CurrentSiegeSessionsQueryDto>(), It.IsAny<CancellationToken>()));
+        if (scenario == "throw")
+            setup.ThrowsAsync(new HttpRequestException("Unavailable"));
+        else if (scenario == "api-throw")
+            setup.ThrowsAsync(new ApiHttpRequestException("Unavailable", HttpStatusCode.Forbidden,
+                new ApiResponse(new ApiError("UNAVAILABLE", "Unavailable"))));
+        else if (scenario == "timeout")
+            setup.ThrowsAsync(new TaskCanceledException("Timeout"));
+        else
+            setup.ReturnsAsync(scenario switch
+            {
+                "failure" => new ApiResult<CollectionModel<SiegeSessionDto>>(HttpStatusCode.ServiceUnavailable),
+                "missing" => new ApiResult<CollectionModel<SiegeSessionDto>>(HttpStatusCode.OK),
+                "foreign" => Sessions(new SiegeSessionDto { GameServerId = Guid.NewGuid() }),
+                "null" => Sessions(null!),
+                _ => Sessions(new SiegeSessionDto { GameServerId = serverId }, new SiegeSessionDto { GameServerId = serverId })
+            });
+
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, Assert.IsType<StatusCodeResult>(await CreateSut().Banner(default)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Banner_PropagatesRequestCancellation()
+    {
+        SetupBannerServers([Server(serverId, GameType.CallOfDuty4, "Allowed")]);
+        authorization.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.CallOfDuty4, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Success());
+        using var source = new CancellationTokenSource();
+        repository.Setup(r => r.SiegeMode.V1.GetCurrentSessions(It.IsAny<CurrentSiegeSessionsQueryDto>(), source.Token))
+            .Returns(async () =>
+            {
+                await source.CancelAsync();
+                throw new TaskCanceledException();
+            });
+
+        await Assert.ThrowsAsync<TaskCanceledException>(() => CreateSut().Banner(source.Token));
+    }
+
+    private void SetupBannerServers(GameServerDto[] servers)
+    {
+        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, null, It.IsAny<int>(), 100,
+                GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((GameType[]? _, string? _, GameServerFilter? _, int skip, int take, GameServerOrder _, CancellationToken _) =>
+                new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                    new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(servers.Skip(skip).Take(take)))));
+    }
+
+    private static GameServerDto Server(Guid id, GameType game, string title)
+        => JsonConvert.DeserializeObject<GameServerDto>(JsonConvert.SerializeObject(new { GameServerId = id, GameType = game, Title = title }))!;
+
+    private static ApiResult<CollectionModel<SiegeSessionDto>> Sessions(params SiegeSessionDto[] sessions)
+        => new(HttpStatusCode.OK, new ApiResponse<CollectionModel<SiegeSessionDto>>(new CollectionModel<SiegeSessionDto>(sessions)));
 
     private void SetupServer(bool allowed)
     {
