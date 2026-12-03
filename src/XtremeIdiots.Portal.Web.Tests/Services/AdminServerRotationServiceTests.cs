@@ -94,15 +94,78 @@ public sealed class AdminServerRotationServiceTests : IDisposable
         Assert.Equal("dm", Assert.Single(Assert.Single(result.ActivePlaylists).Maps).GameMode);
     }
 
+    [Fact]
+    public async Task Load_OptionalReadFailuresPreserveAvailableRotationsAndEffectivePlaylist()
+    {
+        var good = Assignment("scr_small_rotation", ActivationState.Active);
+        var bad = Assignment("scr_med_rotation", ActivationState.Inactive);
+        var effective = new PublicServerRotationDto { GameServerId = serverId, IsAvailable = true, Maps = [new() { MapName = "mp_live" }] };
+        repository.Setup(x => x.MapRotations.V1.GetEffectiveServerRotation(serverId, It.IsAny<CancellationToken>())).ReturnsAsync(Ok(effective));
+        repository.Setup(x => x.MapRotations.V1.GetServerAssignments(null, serverId, null, 0, 20, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Ok(new CollectionModel<MapRotationServerAssignmentDto>([good, bad])));
+        repository.Setup(x => x.MapRotations.V1.GetMapRotation(good.MapRotationId, It.IsAny<CancellationToken>())).ReturnsAsync(Ok(Rotation(good.MapRotationId)));
+        repository.Setup(x => x.MapRotations.V1.GetMapRotation(bad.MapRotationId, It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("synthetic"));
+        metadata.Setup(x => x.GetAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("synthetic"));
+
+        var result = await Service.LoadAsync(serverId, CancellationToken.None);
+
+        Assert.False(result.MembershipsAvailable);
+        Assert.NotNull(result.Assignments[0].Rotation);
+        Assert.Null(result.Assignments[1].Rotation);
+        Assert.Equal(2, result.ActivePlaylists.Count());
+        Assert.Same(effective, result.EffectiveRotation);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Load_EffectiveOrAssignmentsTransportFailure_PreservesOtherData(bool effectiveFails)
+    {
+        var assignment = Assignment("scr_small_rotation", ActivationState.Active);
+        var effective = new PublicServerRotationDto { GameServerId = serverId, IsAvailable = true, Maps = [new() { MapName = "mp_live" }] };
+        var effectiveRead = repository.Setup(x => x.MapRotations.V1.GetEffectiveServerRotation(serverId, It.IsAny<CancellationToken>()));
+        var assignmentRead = repository.Setup(x => x.MapRotations.V1.GetServerAssignments(null, serverId, null, 0, 20, It.IsAny<CancellationToken>()));
+        if (effectiveFails)
+        {
+            effectiveRead.ThrowsAsync(new HttpRequestException("synthetic"));
+            assignmentRead.ReturnsAsync(Ok(new CollectionModel<MapRotationServerAssignmentDto>([assignment])));
+        }
+        else
+        {
+            effectiveRead.ReturnsAsync(Ok(effective));
+            assignmentRead.ThrowsAsync(new HttpRequestException("synthetic"));
+        }
+
+        repository.Setup(x => x.MapRotations.V1.GetMapRotation(assignment.MapRotationId, It.IsAny<CancellationToken>())).ReturnsAsync(Ok(Rotation(assignment.MapRotationId)));
+        metadata.Setup(x => x.GetAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<CancellationToken>())).ReturnsAsync(new Dictionary<Guid, MapDto>());
+
+        var result = await Service.LoadAsync(serverId, CancellationToken.None);
+
+        Assert.Single(result.ActivePlaylists);
+        Assert.Equal(effectiveFails, result.AssignmentsAvailable);
+        Assert.Equal(!effectiveFails, result.EffectiveRotation is not null);
+    }
+
+    [Fact]
+    public async Task Load_RequestCancellationPropagates()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        repository.Setup(x => x.MapRotations.V1.GetEffectiveServerRotation(serverId, cts.Token)).ThrowsAsync(new OperationCanceledException(cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service.LoadAsync(serverId, cts.Token));
+    }
+
     [Theory]
     [InlineData("set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"", true)]
-    [InlineData("set custom_playlist \"gametype war map mp_repeat\"\nset custom_playlist_1 \"gametype dm map mp_repeat\"", true)]
+    [InlineData("  set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"", true)]
+    [InlineData("set custom_playlist \"gametype war map mp_repeat\"\nset custom_playlist_1 \"gametype dm map mp_repeat\"", false)]
     [InlineData("set custom_playlist \"gametype war map mp_repeat\"\n//set custom_playlist_1 \"gametype dm map mp_repeat\"", false)]
-    [InlineData("set custom_playlist \"gametype war map mp_repeat\"\nset custom_playlist_1 \"gametype dm map mp_repeat\"\nset custom_playlist_1 \"\"", false)]
     [InlineData("set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"\n//set custom_playlist_1 \"map mp_other\"", true)]
+    [InlineData("set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"\nset custom_playlist_1 \"map mp_other\"", true)]
     [InlineData("set custom_playlist \"gametype dm map mp_repeat gametype war map mp_repeat\"", false)]
     [InlineData("//set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"", false)]
     [InlineData("set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"\nset custom_playlist \"map mp_other\"", false)]
+    [InlineData("set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"\nset custom_playlist \"\"", false)]
     public async Task Health_ComparesActualCustomTargetIncludingOrderModesAndDuplicates(string content, bool matches)
     {
         var assignment = Assignment("custom_playlist", ActivationState.Active);
@@ -124,6 +187,26 @@ public sealed class AdminServerRotationServiceTests : IDisposable
         Assert.True(rotations.VerifiedMapFiles["mp_repeat"]);
         servers.Verify(x => x.Maps.V1.VerifyServerMaps(serverId,
             It.Is<List<string>>(names => names.SequenceEqual(new[] { "mp_repeat" })), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("set sv_maprotation \"gametype war map mp_repeat\"\nset sv_maprotation_1 \"gametype dm map mp_repeat\"", true)]
+    [InlineData("set sv_maprotation \"gametype war map mp_repeat\"\nset sv_maprotation_1 \"gametype dm map mp_repeat\"\nset sv_maprotation_1 \"\"", false)]
+    [InlineData("set sv_maprotation \"gametype war map mp_repeat\"\n//set sv_maprotation_1 \"gametype dm map mp_repeat\"", false)]
+    public async Task Health_StandardContinuationEvidence(string content, bool matches)
+    {
+        var assignment = Assignment("sv_maprotation", ActivationState.Active);
+        var item = new AssignedMapRotation
+        {
+            Assignment = assignment, Rotation = Rotation(assignment.MapRotationId),
+            Maps = [new() { MapName = "mp_repeat", GameMode = "war" }, new() { MapName = "mp_repeat", GameMode = "dm" }]
+        };
+        servers.Setup(x => x.Config.V1.GetConfigFile(serverId, "rotations.cfg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Ok(new ConfigFileContentDto("rotations.cfg", content)));
+
+        await Service.CheckHealthAsync(serverId, GameType.CallOfDuty5, new AdminServerRotations { Assignments = [item] }, CancellationToken.None);
+
+        Assert.Equal(matches, item.ConfigurationMatches);
     }
 
     [Fact]

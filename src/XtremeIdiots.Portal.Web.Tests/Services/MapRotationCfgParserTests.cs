@@ -374,6 +374,23 @@ public class MapRotationCfgParserTests
         Assert.Equal(["mp_backlot", "mp_crash", "mp_strike"], rotations.SelectMany(rotation => rotation.MapNames));
     }
 
+    [Fact]
+    public void Parse_ActiveTarget_RetainsEmptyDeclarationsAndIndependentNumericSlots()
+    {
+        var cfg = """
+              set sv_maprotation_low "gametype war map mp_backlot"
+            set sv_maprotation_low_1 "gametype dm map mp_crash"
+            set sv_maprotation_low ""
+            """;
+
+        var rotations = MapRotationCfgParser.Parse(cfg, "sv_maprotation_low", activeOnly: true);
+
+        Assert.Equal(2, rotations.Count(rotation => rotation.ConfigVariableName == "sv_maprotation_low"));
+        Assert.Equal(["mp_backlot"], rotations[0].MapNames);
+        Assert.Empty(rotations[2].MapNames);
+        Assert.Equal(["mp_crash"], rotations[1].MapNames);
+    }
+
     [Theory]
     [InlineData("sv_maprotation_low_1")]
     [InlineData("scr_small_rotation_custom_1")]

@@ -38,8 +38,8 @@ or rotation metadata is reported as unavailable, not as proof of non-membership.
 The **Map Rotations** tab separates map/file evidence from target configuration.
 Read-only file verification checks required redirect files and sizes, not just
 whether a map directory exists. A config match compares the uncommented target
-variable's ordered maps and modes (including continuations) with the assigned
-playlist. This reads the file only, not the running server's variables. Shared
+variable's ordered maps and modes (including standard-variable continuations) with
+the assigned playlist. This reads the file only, not the running server's variables. Shared
 config files are read once and each target is checked independently. Unavailable
 evidence stays unknown, and deployment/activation status alone never proves health.
 **Files not verified** does not establish that a directory is absent: files can be

@@ -16,7 +16,9 @@ public sealed class AdminServerRotationService(
 {
     public async Task<AdminServerRotations> LoadAsync(Guid serverId, CancellationToken cancellationToken, IEnumerable<MapDto>? knownMaps = null)
     {
-        var effective = await repository.MapRotations.V1.GetEffectiveServerRotation(serverId, cancellationToken).ConfigureAwait(false);
+        var effective = await ReadOptionalAsync(
+            () => repository.MapRotations.V1.GetEffectiveServerRotation(serverId, cancellationToken),
+            "effective rotation", serverId, cancellationToken).ConfigureAwait(false);
         if (effective?.IsSuccess != true || effective.Result?.Data is null)
             logger.LogWarning("Effective rotation unavailable for server {ServerId}", serverId);
 
@@ -24,7 +26,9 @@ public sealed class AdminServerRotationService(
         var assignmentsAvailable = true;
         for (var skip = 0; ; skip += 20)
         {
-            var response = await repository.MapRotations.V1.GetServerAssignments(null, serverId, null, skip, 20, cancellationToken).ConfigureAwait(false);
+            var response = await ReadOptionalAsync(
+                () => repository.MapRotations.V1.GetServerAssignments(null, serverId, null, skip, 20, cancellationToken),
+                "rotation assignments", serverId, cancellationToken).ConfigureAwait(false);
             if (response?.IsSuccess != true || response.Result?.Data?.Items is not { } items)
             {
                 assignmentsAvailable = false;
@@ -40,8 +44,9 @@ public sealed class AdminServerRotationService(
 
         var rotations = new Dictionary<Guid, MapRotationDto>();
         var rotationResponses = await Task.WhenAll(assignments.Select(item => item.MapRotationId).Distinct().Select(id =>
-            coordinator.RunAsync(DependencyWorkload.MapMetadata, id.ToString(),
-                () => repository.MapRotations.V1.GetMapRotation(id, cancellationToken), cancellationToken))).ConfigureAwait(false);
+            ReadOptionalAsync(() => coordinator.RunAsync(DependencyWorkload.MapMetadata, id.ToString(),
+                () => repository.MapRotations.V1.GetMapRotation(id, cancellationToken), cancellationToken),
+                $"rotation metadata {id}", serverId, cancellationToken))).ConfigureAwait(false);
         foreach (var response in rotationResponses)
         {
             if (response?.IsSuccess == true && response.Result?.Data is { } rotation)
@@ -56,8 +61,11 @@ public sealed class AdminServerRotationService(
             .Where(id => !maps.ContainsKey(id)).Distinct().ToList();
         if (mapIds.Count > 0)
         {
-            foreach (var map in await metadata.GetAsync(mapIds, cancellationToken).ConfigureAwait(false))
-                maps[map.Key] = map.Value;
+            var fetchedMaps = await ReadOptionalAsync(() => metadata.GetAsync(mapIds, cancellationToken),
+                "map metadata", serverId, cancellationToken).ConfigureAwait(false);
+            if (fetchedMaps is not null)
+                foreach (var map in fetchedMaps)
+                    maps[map.Key] = map.Value;
         }
 
         return new AdminServerRotations
@@ -86,6 +94,21 @@ public sealed class AdminServerRotationService(
                 };
             }).ToList()
         };
+    }
+
+    private async Task<T?> ReadOptionalAsync<T>(Func<Task<T>> read, string description, Guid serverId, CancellationToken cancellationToken)
+        where T : class
+    {
+        try
+        {
+            return await read().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            logger.LogWarning(ex, "Unable to read {Description} for server {ServerId}", description, serverId);
+            return null;
+        }
     }
 
     public async Task CheckHealthAsync(Guid serverId, GameType gameType, AdminServerRotations rotations, CancellationToken cancellationToken)

@@ -27,7 +27,7 @@ public static partial class MapRotationCfgParser
 
     // Matches: set sv_maprotation "..." or //set sv_maprotation "..."
     // Captures: optional comment prefix, variable name, quoted value
-    [GeneratedRegex(@"^(\s*//\s*)?set\s+(\S+)\s+""([^""]*)""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(//\s*)?set\s+(\S+)\s+""([^""]*)""", RegexOptions.IgnoreCase)]
     private static partial Regex SetLineRegex();
 
     private readonly static string[] standardRotationVariables =
@@ -51,7 +51,7 @@ public static partial class MapRotationCfgParser
     {
         var lines = cfgContent.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         var declaredVariables = lines.Select(line => SetLineRegex().Match(line))
-            .Where(match => match.Success)
+            .Where(match => match.Success && (!activeOnly || !match.Groups[1].Success))
             .Select(match => match.Groups[2].Value)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var rotations = new List<ParsedRotation>();
@@ -70,14 +70,12 @@ public static partial class MapRotationCfgParser
             var varName = match.Groups[2].Value;
             var value = match.Groups[3].Value;
 
-            if (!IsRotationVariable(varName) && !string.Equals(varName, additionalVariable, StringComparison.OrdinalIgnoreCase)
-                && !(additionalVariable is not null && varName.StartsWith(additionalVariable + "_", StringComparison.OrdinalIgnoreCase)))
+            if (!IsRotationVariable(varName) && !string.Equals(varName, additionalVariable, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             // Check if this is a continuation variable (e.g., sv_maprotation_1, _2)
             var (baseVar, suffixIndex) = ParseVariableSuffix(varName);
-            if ((IsContinuationVariable(baseVar, suffixIndex) || suffixIndex > 0 && string.Equals(baseVar, additionalVariable, StringComparison.OrdinalIgnoreCase))
-                && declaredVariables.Contains(baseVar))
+            if (IsContinuationVariable(baseVar, suffixIndex) && declaredVariables.Contains(baseVar))
             {
                 if (!continuationParts.ContainsKey(baseVar))
                     continuationParts[baseVar] = [];
@@ -130,7 +128,7 @@ public static partial class MapRotationCfgParser
             }
         }
 
-        return [.. rotations.Where(rotation => rotation.MapNames.Count > 0)];
+        return activeOnly ? rotations : [.. rotations.Where(rotation => rotation.MapNames.Count > 0)];
     }
 
     private static bool IsRotationVariable(string varName)
