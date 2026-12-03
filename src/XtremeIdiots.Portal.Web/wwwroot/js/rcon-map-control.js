@@ -50,7 +50,7 @@ var RconMapControl = (function () {
                 cardBody.append($('<button>', {
                     class: 'btn btn-sm btn-primary map-card-btn load-map-btn',
                     'data-map-name': map.mapName
-                }).html('<i class="fa-solid fa-play"></i> Load Map'));
+                }).append($('<i>', { class: 'fa-solid fa-play' }), document.createTextNode(' Load Map')));
             }
             carousel.append(mapCard.append(mapImg).append(cardBody));
         });
