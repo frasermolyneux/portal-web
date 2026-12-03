@@ -19,10 +19,12 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.ServerAdmin;
 public sealed class CurrentSessionEndpointTests
 {
     [Theory]
-    [InlineData(false, false, 7200L)]
-    [InlineData(true, false, null)]
-    [InlineData(false, true, null)]
-    public async Task PublicRosterShowsFreshSessionsWithoutExposingIdentifiers(bool stale, bool statusFails, long? expected)
+    [InlineData(false, false, 7200L, false)]
+    [InlineData(true, false, null, false)]
+    [InlineData(false, true, null, false)]
+    [InlineData(false, false, 7200L, true)]
+    [InlineData(true, false, null, true)]
+    public async Task PublicRosterShowsFreshSessionsWithoutExposingIdentifiers(bool stale, bool statusFails, long? expected, bool forum)
     {
         var scenario = new MapControlScenario();
         var playerId = Guid.NewGuid();
@@ -57,14 +59,58 @@ public sealed class CurrentSessionEndpointTests
         SetSession(scenario.RepositoryClient, scenario.GameServerId, playerId);
         await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
 
-        using var response = await host.Client.GetAsync($"/Servers/GetLivePlayers/{scenario.GameServerId}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, forum
+            ? $"/api/integration/v1/servers/{scenario.GameServerId}/players"
+            : $"/Servers/GetLivePlayers/{scenario.GameServerId}");
+        if (forum)
+            request.Headers.Add("Origin", "https://test.xtremeidiots.com");
+        using var response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        if (forum)
+        {
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Equal("https://test.xtremeidiots.com", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        }
+
         var body = await response.Content.ReadAsStringAsync();
         var result = Assert.IsType<JObject>(Assert.Single((JArray)JObject.Parse(body)["data"]!));
         Assert.Equal(expected, result.Value<long?>("currentSessionObservedSeconds"));
         Assert.DoesNotContain(playerId.ToString(), body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("203.0.113.12", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ForumRosterPagesWithoutChangingPortalRoster()
+    {
+        var scenario = new MapControlScenario();
+        var server = JObject.FromObject(scenario.GameServer);
+        server[nameof(GameServerDto.ServerListEnabled)] = true;
+        scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServer(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(server.ToObject<GameServerDto>())));
+        var players = Enumerable.Range(0, 201).Reverse()
+            .Select(num => JsonConvert.DeserializeObject<LivePlayerDto>(JsonConvert.SerializeObject(new { Num = num, Name = $"Player {num}" }))!)
+            .ToArray();
+        scenario.RepositoryClient.Setup(r => r.LiveStatus.V1.GetGameServerLivePlayers(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<LivePlayerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<LivePlayerDto>>(new CollectionModel<LivePlayerDto>(players))));
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
+
+        using var first = await host.Client.GetAsync($"/api/integration/v1/servers/{scenario.GameServerId}/players");
+        var firstBody = JObject.Parse(await first.Content.ReadAsStringAsync());
+        Assert.Equal(200, ((JArray)firstBody["data"]!).Count);
+        Assert.Equal(200, firstBody.Value<int>("nextOffset"));
+        Assert.Equal(0, firstBody["data"]![0]!.Value<int>("num"));
+
+        using var last = await host.Client.GetAsync($"/api/integration/v1/servers/{scenario.GameServerId}/players?offset=200");
+        var lastBody = JObject.Parse(await last.Content.ReadAsStringAsync());
+        Assert.Equal(200, Assert.Single((JArray)lastBody["data"]!).Value<int>("num"));
+        Assert.Equal(JTokenType.Null, lastBody["nextOffset"]!.Type);
+
+        using var legacy = await host.Client.GetAsync($"/Servers/GetLivePlayers/{scenario.GameServerId}");
+        var legacyBody = JObject.Parse(await legacy.Content.ReadAsStringAsync());
+        Assert.Equal(201, ((JArray)legacyBody["data"]!).Count);
+        Assert.Null(legacyBody["nextOffset"]);
     }
 
     [Theory]

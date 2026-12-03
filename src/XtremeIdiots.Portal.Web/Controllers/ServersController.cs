@@ -1,5 +1,6 @@
 using Microsoft.ApplicationInsights;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using MX.Observability.ApplicationInsights.Auditing;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
@@ -8,6 +9,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.LiveStatus;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Web.Auth.Constants;
 using XtremeIdiots.Portal.Web.Extensions;
+using XtremeIdiots.Portal.Web.Helpers;
 using XtremeIdiots.Portal.Web.Models;
 using XtremeIdiots.Portal.Web.Services;
 using XtremeIdiots.Portal.Web.ViewModels;
@@ -125,14 +127,17 @@ public class ServersController(
     /// Returns live player data for a server, projecting only public-safe fields
     /// </summary>
     [HttpGet]
-    public async Task<IActionResult> GetLivePlayers(Guid id, [FromServices] CurrentSessionService sessions, CancellationToken cancellationToken = default)
+    public Task<IActionResult> GetLivePlayers(Guid id, [FromServices] CurrentSessionService sessions, CancellationToken cancellationToken = default) => GetLivePlayersCore(id, sessions, null, cancellationToken);
+
+    private async Task<IActionResult> GetLivePlayersCore(Guid id, CurrentSessionService sessions,
+        (int Offset, int Take)? page, CancellationToken cancellationToken)
     {
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var gameServerApiResponse = await repositoryApiClient.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
             if (gameServerApiResponse.IsNotFound)
             {
-                return Json(new { data = Array.Empty<object>() });
+                return page.HasValue ? Json(new { data = Array.Empty<object>(), nextOffset = (int?)null }) : Json(new { data = Array.Empty<object>() });
             }
 
             if (!gameServerApiResponse.IsSuccess || gameServerApiResponse.Result?.Data is null)
@@ -144,7 +149,7 @@ public class ServersController(
             }
 
             if (!gameServerApiResponse.Result.Data.ServerListEnabled)
-                return Json(new { data = Array.Empty<object>() });
+                return page.HasValue ? Json(new { data = Array.Empty<object>(), nextOffset = (int?)null }) : Json(new { data = Array.Empty<object>() });
 
             var livePlayersResponse = await repositoryApiClient.LiveStatus.V1.GetGameServerLivePlayers(id, cancellationToken).ConfigureAwait(false);
 
@@ -183,9 +188,20 @@ public class ServersController(
                 })
                 .ToList();
 
-            return Json(new { data = safePlayers });
+            return page is { } paging
+                ? Json(new { data = safePlayers.Skip(paging.Offset).Take(paging.Take).ToArray(), nextOffset = ForumPagination.NextOffset(paging.Offset, paging.Take, safePlayers.Count) })
+                : Json(new { data = safePlayers });
         }, nameof(GetLivePlayers)).ConfigureAwait(false);
     }
+
+    [HttpGet("/api/integration/v1/servers/{id:guid}/players")]
+    [EnableCors("ForumIntegration")]
+    [SkipStatusCodePages]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> GetForumLivePlayers(Guid id, [FromServices] CurrentSessionService sessions,
+        int offset = 0, int take = ForumPagination.MaxTake, CancellationToken cancellationToken = default) => !ModelState.IsValid || !ForumPagination.IsValid(offset, take)
+            ? Task.FromResult<IActionResult>(BadRequest())
+            : GetLivePlayersCore(id, sessions, (offset, take), cancellationToken);
 
     /// <summary>
     /// Returns the map rotation for a server from the repository (not RCON)

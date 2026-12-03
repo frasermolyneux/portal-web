@@ -26,6 +26,68 @@ Use `/images/noimage.jpg` for a missing map image, `/MapDownloads` for the
 download catalogue, and `/MapDownloads?rotation={gameServerId}` for a configured
 server rotation's ZIP landing page.
 
+`GET /api/integration/v1/servers` is anonymous and no-store. It returns `servers`
+in configured server-list order, excluding servers not enabled for the public
+list. Each item has `gameServerId`, plain-text `title`, `gameType`, `hostname`,
+`queryPort`, `isOnline`, `currentPlayers`, `maxPlayers`, `currentMap`, `mod` and
+`lastUpdated`. Live fields are null when there is no status; a status is a
+snapshot and `lastUpdated` does not guarantee freshness. A required dependency
+failure returns 503.
+
+`GET /api/integration/v1/servers/{id}/players` is anonymous and no-store. Its
+`data` array has `num`, `name`, `score`, `ping`, `countryCode`, `countryName`,
+and `currentSessionObservedSeconds`. The duration is seconds between the
+recorded session start and last confirmed presence, not a ticking clock. It
+includes intervals between observations and unknown-map time; it is null for
+unmatched, ambiguous, stale or otherwise unverified sessions. Missing or private
+servers return an empty array; required data failures return 503.
+
+`GET /api/integration/v1/servers/{id}/player-count-history` is anonymous and
+no-store. It returns `state` (`available` or `stale`), `observedAtUtc` and
+timestamp-ordered `points` with `timestamp` and `playerCount`. These are actual
+samples from the last 48 hours at fetch time, not interpolated counts; an empty
+array means no samples, not zero occupancy. Cached stale data may cover an
+earlier 48-hour window. Private or missing servers return 404 and unavailable
+history returns 503.
+
+These three endpoints accept `offset` (default 0, nonnegative) and `take`
+(default 200, between 1 and 200). Follow `nextOffset` until it is null to read
+all available pages. Invalid parameters return 400. Each page is an independent
+live view, not a consistent snapshot: changes between requests may cause
+duplicates or omissions. Refresh the collection when necessary. These limits
+bound response arrays, not upstream requests or memory use.
+
+`GET /api/integration/v1/playtime-totals` requires Dashboard.Read and is
+no-store. `fromUtc` is the Unix epoch, `toUtc` is the query end, and
+`measuredSeconds` and `unknownMapSeconds` are recorded known-map and unknown-map
+segment durations respectively. Known bots are excluded and unclassified
+sessions are included; `unclassifiedPlayerSeconds` overlaps both duration
+categories and must not be added to them. `dataThroughUtc` is the latest
+observation timestamp, or null if no observation exists; it is not proof of
+complete coverage. `coverage` is always `unknown`, `state` is `available` or
+`stale`, and `observedAtUtc` is when the cached aggregate was fetched. Missing
+data returns 503, never a fabricated zero. Recorded durations are not guaranteed
+complete and do not necessarily represent lifetime play.
+
+`GET /api/integration/v1/playtime-leaderboard?take=10` requires Dashboard.Read
+and is no-store. `take` must be between 1 and 100. The response has `entries`,
+`trackingCoverage`, `dataThroughUtc`, `state` and `observedAtUtc`. Each entry
+contains `rank`, `playerId`, nullable `username`, `gameType`, `measuredSeconds`,
+`unclassifiedPlayerSeconds` and `humanOnlyCoverage`. Measured seconds are
+retained known-map session segments, ranked descending with player ID as a
+tie-breaker. Known bots are excluded and unclassified sessions included;
+unclassified seconds are part of measured seconds. The boolean indicates bot
+classification for these recorded segments, not complete tracking coverage.
+Tracking coverage is `unknown`; `dataThroughUtc` is the latest accepted
+observation, not a completeness guarantee. `state` is `available` or `stale`;
+`observedAtUtc` is the aggregate fetch time. A required unavailable dependency
+returns 503 when no cached result exists.
+
+Rows require game-scoped Players.Read and are filtered after the global top
+`take` are selected. Rank remains the original global position; an empty or
+short list does not imply no other players exist. Nullable usernames and
+tracking gaps must not be interpreted as zero playtime.
+
 `GET /api/integration/v1/server-admin` requires `GameServers.Admin.Read` and
 returns a private, no-store `servers` array matching the Portal index (up to 50
 agent-enabled servers). Each row contains `title` (plain text), `gameType`,
@@ -107,6 +169,13 @@ The rotation download route may also show an observed-history pack when no
 configured rotation exists. `/MapDownloads?game={gameType}` selects the game-wide
 catalogue; it is not a server-specific collection. There is currently no public
 server-collection filter.
+
+For `GET /api/integration/v1/rotations`, check each server's `managedVariants`
+as well as its `maps`: managed servers can have an empty `maps` array and
+multiple playlists. Each variant contains `rotationTitle`,
+`configVariableName`, `mapRotationServerAssignmentId` and ordered `maps` with
+`mapName` and nullable `gameMode`. These are separate playlists, not evidence
+that any particular variant is currently active.
 
 `GET /api/integration/v1/player-map` is no-store. `points` contains one item
 per eligible observation from public servers, with the individual Repository
