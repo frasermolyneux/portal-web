@@ -1,8 +1,9 @@
 // Map Manager - Initialize DataTables with responsive for all tables
 $(document).ready(function () {
     // Current Map Rotation Table
-    const mapRotationTable = $('#mapRotationTable');
-    if (mapRotationTable.length && mapRotationTable.find('tbody tr').length > 0) {
+    $('.map-rotation-table').each(function () {
+        const mapRotationTable = $(this);
+        if (!mapRotationTable.find('tbody tr').length) return;
         mapRotationTable.DataTable({
             responsive: {
                 details: {
@@ -24,7 +25,7 @@ $(document).ready(function () {
                 { targets: 6, responsivePriority: 7, orderable: false }  // Image
             ]
         });
-    }
+    });
 
     // Remote Server Maps Table
     const remoteMapsTable = $('#remoteMapsTable');

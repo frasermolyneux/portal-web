@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Mvc;
 using MX.Observability.ApplicationInsights.Auditing;
 using XtremeIdiots.Portal.Integrations.Servers.Api.Client.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
-using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.MapRotations;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Web.Auth.Constants;
 using XtremeIdiots.Portal.Web.Extensions;
@@ -31,8 +30,7 @@ public class MapManagerController(
     IRepositoryApiClient repositoryApiClient,
     IServersApiClient serversApiClient,
     ISyncApiClient syncApiClient,
-    IMapMetadataService mapMetadataService,
-    DependencyReadCoordinator readCoordinator,
+    AdminServerRotationService rotationService,
     TelemetryClient telemetryClient,
     ILogger<MapManagerController> logger,
     IConfiguration configuration,
@@ -58,53 +56,26 @@ public class MapManagerController(
             var getLoadedServerMapsFromHostResult = await serversApiClient.Maps.V1.GetLoadedServerMapsFromHost(id).ConfigureAwait(false);
 
             var serverMaps = getLoadedServerMapsFromHostResult.Result?.Data?.Items?.ToList() ?? [];
+            var hostMapsAvailable = getLoadedServerMapsFromHostResult.IsSuccess && getLoadedServerMapsFromHostResult.Result?.Data?.Items is not null;
+            if (!hostMapsAvailable)
+                Logger.LogWarning("Host map inventory unavailable for server {ServerId}", id);
 
             var mapsCollectionApiResponse = await repositoryApiClient.Maps.V1.GetMaps(
                 gameServerData!.GameType,
                 [.. serverMaps.Select(m => m.Name)],
                 null, null, 0, 50, MapsOrder.MapNameAsc).ConfigureAwait(false);
 
-            var effectiveResponse = await repositoryApiClient.MapRotations.V1.GetEffectiveServerRotation(id, cancellationToken).ConfigureAwait(false);
-            if (!effectiveResponse.IsSuccess || effectiveResponse.Result?.Data is not { } effectiveRotation)
-                throw new InvalidOperationException("The effective map rotation is unavailable.");
-
-            // Fetch rotation assignments for this server
-            var assignmentsResponse = await repositoryApiClient.MapRotations.V1.GetServerAssignments(
-                null, id, null, 0, 20, cancellationToken).ConfigureAwait(false);
-
-            var assignments = assignmentsResponse.IsSuccess && assignmentsResponse.Result?.Data?.Items != null
-                ? assignmentsResponse.Result.Data.Items
-                    .Where(a => a.DeploymentState != DeploymentState.Removed)
-                    .ToList()
-                : [];
-
-            var rotationResults = await Task.WhenAll(assignments.Select(assignment => assignment.MapRotationId).Distinct().Select(
-                rotationId => readCoordinator.RunAsync(DependencyWorkload.MapMetadata, rotationId.ToString(),
-                    () => repositoryApiClient.MapRotations.V1.GetMapRotation(rotationId, cancellationToken), cancellationToken))).ConfigureAwait(false);
-            var rotations = new Dictionary<Guid, MapRotationDto>();
-            foreach (var rotationResponse in rotationResults)
-            {
-                if (rotationResponse.IsSuccess && rotationResponse.Result?.Data is { } rotation)
-                    rotations[rotation.MapRotationId] = rotation;
-                else
-                    Logger.LogWarning("Map rotation metadata unavailable with status {StatusCode}", rotationResponse.StatusCode);
-            }
-
-            // Also fetch metadata for rotation entries not present in the host map list.
-            var allMaps = mapsCollectionApiResponse.Result?.Data?.Items?.ToList() ?? [];
-            var existingMapIds = allMaps.Select(m => m.MapId).ToHashSet();
-            var missingMapIds = effectiveRotation.Maps.Where(map => map.MapId.HasValue)
-                .Select(map => map.MapId!.Value).Where(mapId => !existingMapIds.Contains(mapId)).Distinct().ToList();
-            var missingMaps = await mapMetadataService.GetAsync(missingMapIds, cancellationToken).ConfigureAwait(false);
-            allMaps.AddRange(missingMaps.Values);
+            var rotations = await rotationService.LoadAsync(id, cancellationToken, mapsCollectionApiResponse.Result?.Data?.Items).ConfigureAwait(false);
+            await rotationService.CheckHealthAsync(id, gameServerData.GameType, rotations, cancellationToken).ConfigureAwait(false);
+            var allMaps = (mapsCollectionApiResponse.Result?.Data?.Items ?? [])
+                .Concat(rotations.Maps.Values).DistinctBy(map => map.MapId).ToList();
 
             var viewModel = new ManageMapsViewModel(gameServerData)
             {
                 Maps = allMaps,
                 ServerMaps = serverMaps,
-                EffectiveRotation = effectiveRotation,
-                RotationAssignments = assignments,
-                Rotations = rotations
+                HostMapsAvailable = hostMapsAvailable,
+                RotationData = rotations
             };
 
             var liveStatusResponse = await repositoryApiClient.LiveStatus.V1.GetGameServerLiveStatus(gameServerData.GameServerId, cancellationToken).ConfigureAwait(false);

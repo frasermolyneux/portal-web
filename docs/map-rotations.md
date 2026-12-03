@@ -4,7 +4,7 @@ Open **Map Rotations**, choose a rotation, then **Manage** beside its server and
 assignment. This server page is the single place to run actions and review activity.
 Edit the map list and order on the rotation page.
 
-The current rotation shown in server details and Map Manager is resolved by
+The single rotation shown in public server details is resolved by
 Repository: a successfully applied Portal-managed rotation takes precedence,
 otherwise the latest server-observed `sv_mapRotation` snapshot is shown.
 If neither is available, no current rotation is shown; recent play history is
@@ -22,6 +22,30 @@ Removed or no-longer-eligible variants cannot be used through an old download li
 
 Rotation entries retain their order, including repeated maps. An entry can
 specify its own game mode; a blank entry mode inherits the rotation's default.
+
+## Server administration
+
+Map Manager's **Active Rotations** tab and Server Admin's **Map Control** show
+active Portal assignments separately, including custom target variables. Each
+playlist names its target variable and config path; active assignment state is
+not proof that the server is currently playing that playlist. An available
+server-observed rotation remains visible separately.
+
+**Maps on Server** lists every assigned rotation containing a map, with its target
+variable and activation state, including inactive assignments. Missing assignment
+or rotation metadata is reported as unavailable, not as proof of non-membership.
+
+The **Map Rotations** tab separates map/file evidence from target configuration.
+Read-only file verification checks required redirect files and sizes, not just
+whether a map directory exists. A config match compares the uncommented target
+variable's ordered maps and modes (including continuations) with the assigned
+playlist. This reads the file only, not the running server's variables. Shared
+config files are read once and each target is checked independently. Unavailable
+evidence stays unknown, and deployment/activation status alone never proves health.
+**Files not verified** does not establish that a directory is absent: files can be
+incomplete or the required download source can be missing. Built-in maps require
+no custom redirect files.
+These checks do not repair files, apply config, restart servers or issue RCON writes.
 
 ## Importing rotations
 

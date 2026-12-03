@@ -12,24 +12,10 @@ public class ManageMapsViewModel(GameServerDto gameServer)
     public GameServerLiveStatusDto? LiveStatus { get; set; }
     public List<MapDto> Maps { get; set; } = [];
     public List<ServerMapDto> ServerMaps { get; set; } = [];
-    public PublicServerRotationDto? EffectiveRotation { get; set; }
-    public List<MapRotationServerAssignmentDto> RotationAssignments { get; set; } = [];
-    public Dictionary<Guid, MapRotationDto> Rotations { get; set; } = [];
-
-    /// <summary>
-    /// The currently active portal-managed rotation assignment (if any).
-    /// </summary>
-    public MapRotationServerAssignmentDto? ActiveAssignment => RotationAssignments
-        .FirstOrDefault(a => a.MapRotationServerAssignmentId == EffectiveRotation?.MapRotationServerAssignmentId);
-
-    /// <summary>
-    /// The rotation DTO for the active assignment (if any).
-    /// </summary>
-    public MapRotationDto? ActiveRotation => ActiveAssignment != null && Rotations.TryGetValue(ActiveAssignment.MapRotationId, out var r) ? r : null;
-
-    /// <summary>
-    /// All map names in the active rotation (portal-managed), used for "In Rotation" checks.
-    /// </summary>
-    public HashSet<string> ActiveRotationMapNames => EffectiveRotation?.Maps
-        .Select(map => map.MapName).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+    public bool HostMapsAvailable { get; set; }
+    public AdminServerRotations RotationData { get; set; } = new();
+    public PublicServerRotationDto? EffectiveRotation => RotationData.EffectiveRotation;
+    public List<MapRotationServerAssignmentDto> RotationAssignments => RotationData.Assignments.Select(item => item.Assignment).ToList();
+    public Dictionary<Guid, MapRotationDto> Rotations => RotationData.Assignments.Where(item => item.Rotation is not null)
+        .Select(item => item.Rotation!).DistinctBy(rotation => rotation.MapRotationId).ToDictionary(rotation => rotation.MapRotationId);
 }

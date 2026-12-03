@@ -47,7 +47,7 @@ public static partial class MapRotationCfgParser
     [GeneratedRegex(@"(\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s+\d{1,2}\s+\d{2,4})")]
     private static partial Regex DateRegex();
 
-    public static List<ParsedRotation> Parse(string cfgContent)
+    public static List<ParsedRotation> Parse(string cfgContent, string? additionalVariable = null, bool activeOnly = false)
     {
         var lines = cfgContent.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         var declaredVariables = lines.Select(line => SetLineRegex().Match(line))
@@ -65,15 +65,19 @@ public static partial class MapRotationCfgParser
                 continue;
 
             var isCommented = !string.IsNullOrEmpty(match.Groups[1].Value);
+            if (activeOnly && isCommented)
+                continue;
             var varName = match.Groups[2].Value;
             var value = match.Groups[3].Value;
 
-            if (!IsRotationVariable(varName))
+            if (!IsRotationVariable(varName) && !string.Equals(varName, additionalVariable, StringComparison.OrdinalIgnoreCase)
+                && !(additionalVariable is not null && varName.StartsWith(additionalVariable + "_", StringComparison.OrdinalIgnoreCase)))
                 continue;
 
             // Check if this is a continuation variable (e.g., sv_maprotation_1, _2)
             var (baseVar, suffixIndex) = ParseVariableSuffix(varName);
-            if (IsContinuationVariable(baseVar, suffixIndex) && declaredVariables.Contains(baseVar))
+            if ((IsContinuationVariable(baseVar, suffixIndex) || suffixIndex > 0 && string.Equals(baseVar, additionalVariable, StringComparison.OrdinalIgnoreCase))
+                && declaredVariables.Contains(baseVar))
             {
                 if (!continuationParts.ContainsKey(baseVar))
                     continuationParts[baseVar] = [];
@@ -104,6 +108,12 @@ public static partial class MapRotationCfgParser
             var rotation = rotations[i];
             if (continuationParts.TryGetValue(rotation.ConfigVariableName, out var parts))
             {
+                if (activeOnly && parts.GroupBy(part => part.Index).Any(group => group.Count() > 1))
+                {
+                    rotations.RemoveAt(i--);
+                    continue;
+                }
+
                 var currentGameMode = rotation.GameMode;
                 foreach (var part in parts.OrderBy(p => p.Index))
                 {

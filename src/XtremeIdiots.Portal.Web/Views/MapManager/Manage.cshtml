@@ -44,7 +44,7 @@
                     <button class="nav-link active" id="rotation-tab-btn" data-bs-toggle="tab"
                         data-bs-target="#rotation-tab" type="button" role="tab"
                         aria-controls="rotation-tab" aria-selected="true">
-                        <i class="fa-solid fa-fw fa-rotate me-1"></i>Current Rotation
+                        <i class="fa-solid fa-fw fa-rotate me-1"></i>Active Rotations
                     </button>
                 </li>
                 <li class="nav-item" role="presentation">
@@ -72,58 +72,68 @@
                         .ToDictionary(group => group.Key,
                             group => group.FirstOrDefault(map => map.GameType == Model.GameServer.GameType) ?? group.First(),
                             StringComparer.OrdinalIgnoreCase);
-                    var serverMapNames = Model.ServerMaps.Select(m => m.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                    var serverMapsByName = Model.ServerMaps.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
-
-                    var activeRotMaps = (Model.EffectiveRotation?.Maps ?? []).Select(entry => new
-                    {
-                        Entry = entry,
-                        Map = entry.MapId is { } mapId
-                            ? mapsById.GetValueOrDefault(mapId)
-                            : mapsByName.GetValueOrDefault(entry.MapName)
-                    }).ToList();
-                    var missingFromHost = activeRotMaps.Count(item => !serverMapNames.Contains(item.Entry.MapName));
-                    var problematicCount = activeRotMaps.Count(item => item.Map?.MapStatus == MapHealthStatus.Problematic);
-                    var blacklistedCount = activeRotMaps.Count(item => item.Map?.MapStatus == MapHealthStatus.Blacklisted);
+                    var playlists = Model.RotationData.ActivePlaylists.ToList();
+                }
+                @if (!Model.RotationData.MembershipsAvailable)
+                {
+                    <p class="alert alert-warning">Assigned rotation data is incomplete or unavailable. Map memberships may be incomplete.</p>
+                }
+                @if (!Model.HostMapsAvailable)
+                {
+                    <p class="alert alert-warning">Host map inventory is unavailable. An empty list does not mean maps are absent.</p>
                 }
 
-                @* Tab 1: Current Rotation *@
                 <div class="tab-pane fade show active" id="rotation-tab" role="tabpanel" aria-labelledby="rotation-tab-btn">
-                    @if (Model.EffectiveRotation?.IsAvailable == true)
+                    <p class="small text-muted">Active assignments are shown separately with their target variables. Assignment state does not identify the currently live playlist.</p>
+                    @foreach (var playlist in playlists)
                     {
+                        var activeAssignment = Model.RotationAssignments.FirstOrDefault(item =>
+                            item.MapRotationServerAssignmentId == playlist.MapRotationServerAssignmentId);
+                        var activeRotation = activeAssignment is null ? null : Model.Rotations.GetValueOrDefault(activeAssignment.MapRotationId);
+                        var activeRotMaps = playlist.Maps.Select(entry => new
+                        {
+                            Entry = entry,
+                            Map = entry.MapId is { } mapId
+                                ? mapsById.GetValueOrDefault(mapId)
+                                : mapsByName.GetValueOrDefault(entry.MapName)
+                        }).ToList();
+                        var unverifiedFiles = activeRotMaps.Count(item => Model.RotationData.VerifiedMapFiles.GetValueOrDefault(item.Entry.MapName, true) == false);
+                        var problematicCount = activeRotMaps.Count(item => item.Map?.MapStatus == MapHealthStatus.Problematic);
+                        var blacklistedCount = activeRotMaps.Count(item => item.Map?.MapStatus == MapHealthStatus.Blacklisted);
+                        <section class="active-rotation mb-4" aria-label="@(playlist.RotationTitle) (@activeAssignment?.ConfigVariableName)">
                         <div class="mb-3">
                             <h6>
-                                @if (Model.ActiveRotation is not null)
+                                @if (activeRotation is not null)
                                 {
-                                    <a asp-controller="MapRotations" asp-action="Details" asp-route-id="@Model.ActiveRotation.MapRotationId">@Model.EffectiveRotation.RotationTitle</a>
+                                    <a asp-controller="MapRotations" asp-action="Details" asp-route-id="@activeRotation.MapRotationId">@playlist.RotationTitle</a>
                                 }
                                 else
                                 {
-                                    @(Model.EffectiveRotation.RotationTitle ?? "Server-observed rotation")
+                                    @(playlist.RotationTitle ?? "Server-observed rotation")
                                 }
                             </h6>
-                            <span class="badge bg-info">@(Model.EffectiveRotation.Source == RotationSource.ServerObserved ? "Server observed" : "Portal managed")</span>
+                            <span class="badge bg-info">@(playlist.Source == RotationSource.ServerObserved ? "Server observed" : "Portal managed")</span>
                             <small class="text-muted ms-2">
-                                <code>@Model.ActiveAssignment?.ConfigVariableName</code>
-                                @if (!string.IsNullOrEmpty(Model.ActiveAssignment?.ConfigFilePath))
+                                <code>@activeAssignment?.ConfigVariableName</code>
+                                @if (!string.IsNullOrEmpty(activeAssignment?.ConfigFilePath))
                                 {
-                                    <span>in <code>@Model.ActiveAssignment.ConfigFilePath</code></span>
+                                    <span>in <code>@activeAssignment.ConfigFilePath</code></span>
                                 }
-                                @Model.EffectiveRotation.Maps.Count maps
-                                @if (Model.ActiveRotation is not null)
+                                @playlist.Maps.Count maps
+                                @if (activeRotation is not null)
                                 {
-                                    <span> · Version @Model.ActiveRotation.Version</span>
+                                    <span> · Version @activeRotation.Version</span>
                                 }
                             </small>
                         </div>
-                        @if (missingFromHost > 0 || problematicCount > 0 || blacklistedCount > 0)
+                        @if (unverifiedFiles > 0 || problematicCount > 0 || blacklistedCount > 0)
                         {
                             <div class="alert alert-warning py-2 mb-3">
                                 <i class="fa-solid fa-triangle-exclamation me-1"></i>
                                 <strong>Health warnings:</strong>
-                                @if (missingFromHost > 0)
+                                @if (unverifiedFiles > 0)
                                 {
-                                    <span class="ms-2"><span class="badge bg-danger"><i class="fa-solid fa-cloud-arrow-up"></i> @missingFromHost Not On Host</span></span>
+                                    <span class="ms-2"><span class="badge bg-warning text-dark">@unverifiedFiles map files not verified</span></span>
                                 }
                                 @if (blacklistedCount > 0)
                                 {
@@ -136,7 +146,7 @@
                             </div>
                         }
                         <div class="table-responsive">
-                            <table id="mapRotationTable" class="table table-striped table-hover w-100">
+                            <table id="@(playlist == playlists[0] ? "mapRotationTable" : $"mapRotationTable-{playlist.MapRotationServerAssignmentId}")" class="table table-striped table-hover w-100 map-rotation-table">
                                 <thead>
                                     <tr>
                                         <th style="width: 40px;">#</th>
@@ -154,7 +164,7 @@
                                         var rotMap = activeRotMaps[i].Entry;
                                         var mapName = rotMap.MapName;
                                         var map = activeRotMaps[i].Map;
-                                        var remoteMatch = serverMapsByName.ContainsKey(mapName);
+                                        var hasVerification = Model.RotationData.VerifiedMapFiles.TryGetValue(mapName, out var completeFiles);
                                         <tr>
                                             <td><small class="text-muted">@(i + 1)</small></td>
                                             <td>
@@ -189,13 +199,21 @@
                                                 }
                                             </td>
                                             <td>
-                                                @if (remoteMatch)
+                                                @if (BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, mapName))
                                                 {
-                                                    <span class="badge bg-success">On Host</span>
+                                                    <span class="badge bg-info">Built-in: no custom files required</span>
+                                                }
+                                                else if (!hasVerification)
+                                                {
+                                                    <span class="badge bg-secondary">File evidence unavailable</span>
+                                                }
+                                                else if (completeFiles)
+                                                {
+                                                    <span class="badge bg-success">Files verified</span>
                                                 }
                                                 else
                                                 {
-                                                    <span class="badge bg-danger"><i class="fa-solid fa-cloud-arrow-up"></i> Not On Host</span>
+                                                    <span class="badge bg-warning text-dark" title="Required files are missing, incomplete, or cannot be verified against the download source.">Files not verified</span>
                                                 }
                                             </td>
                                             <td>
@@ -215,8 +233,13 @@
                                 </tbody>
                             </table>
                         </div>
+                        @if (activeRotation is null && playlist.Source == RotationSource.PortalManaged)
+                        {
+                            <p class="text-warning">Assigned rotation metadata is unavailable.</p>
+                        }
+                        </section>
                     }
-                    else
+                    @if (playlists.Count == 0)
                     {
                         <div class="text-center text-muted py-4">
                             <i class="fa-solid fa-rotate fa-2x mb-2 d-block"></i>
@@ -253,13 +276,20 @@
                                                 <td><small class="text-muted">@item.FullName</small></td>
                                                 <td>
                                                     @{
-                                                        if (Model.ActiveRotationMapNames.Contains(item.Name))
+                                                        var memberships = Model.RotationData.Memberships(item.Name).ToList();
+                                                        foreach (var membership in memberships)
                                                         {
-                                                            <span class="badge bg-success">In Rotation</span>
+                                                            <div><a asp-controller="MapRotations" asp-action="Details" asp-route-id="@membership.Assignment.MapRotationId">@membership.Label</a>
+                                                                <span class="badge bg-secondary">@membership.Assignment.ActivationState</span></div>
                                                         }
-                                                        else
+                                                        if (Model.EffectiveRotation?.Source == RotationSource.ServerObserved &&
+                                                            Model.EffectiveRotation.Maps.Any(map => string.Equals(map.MapName, item.Name, StringComparison.OrdinalIgnoreCase)))
                                                         {
-                                                            <span class="badge bg-danger">Not In Rotation</span>
+                                                            <span class="badge bg-info">In server-observed rotation</span>
+                                                        }
+                                                        else if (memberships.Count == 0)
+                                                        {
+                                                            <span class="badge bg-secondary">@(Model.RotationData.MembershipsAvailable ? "Not in assigned rotations" : "Rotation membership unavailable")</span>
                                                         }
                                                     }
                                                 </td>
@@ -274,7 +304,7 @@
                                                     }
                                                     else
                                                     {
-                                                        <span class="badge bg-light text-muted">OK</span>
+                                                        <span class="badge bg-light text-muted">@(portalMap is null ? "Metadata unavailable" : "OK")</span>
                                                     }
                                                 </td>
                                                 <td><small>@item.Modified.ToString("yyyy-MM-dd")</small></td>
@@ -319,7 +349,8 @@
                                     <tr>
                                         <th>Rotation</th>
                                         <th style="width: 80px;">Mode</th>
-                                        <th style="width: 80px;">Health</th>
+                                        <th>Map health and files</th>
+                                        <th>Target configuration</th>
                                         <th style="width: 90px;">Deploy</th>
                                         <th style="width: 90px;">Active</th>
                                         <th style="width: 80px;"></th>
@@ -347,20 +378,47 @@
                                             <td><span class="badge bg-info">@(rotation?.GameMode ?? "—")</span></td>
                                             <td>
                                                 @{
-                                                    var rotMaps = rotation?.MapRotationMaps ?? [];
-                                                    var healthIssues = rotMaps.Count(rm => mapsById.TryGetValue(rm.MapId, out var m) && m.MapStatus != MapHealthStatus.OK);
-                                                    var notOnHost = rotMaps.Count(rm => mapsById.TryGetValue(rm.MapId, out var m) && m.MapName != null && !serverMapNames.Contains(m.MapName));
-                                                    var totalWarnings = healthIssues + notOnHost;
+                                                    var assigned = Model.RotationData.Assignments.First(item => item.Assignment.MapRotationServerAssignmentId == assignment.MapRotationServerAssignmentId);
+                                                    var names = assigned.Maps.Select(map => map.MapName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                                                    var healthIssues = assigned.Maps.Count(map => map.MapId.HasValue && mapsById.TryGetValue(map.MapId.Value, out var m) && m.MapStatus != MapHealthStatus.OK);
+                                                    var unknownMetadata = assigned.Maps.Count(map => !map.MapId.HasValue || !mapsById.ContainsKey(map.MapId.Value));
+                                                    var incompleteFiles = names.Count(name => Model.RotationData.VerifiedMapFiles.TryGetValue(name, out var complete) && !complete);
+                                                    var unknownFiles = names.Count(name => !Model.RotationData.VerifiedMapFiles.ContainsKey(name));
                                                 }
-                                                @if (totalWarnings > 0)
+                                                @if (rotation is null || unknownMetadata > 0)
                                                 {
-                                                    <span class="badge bg-warning text-dark" title="@healthIssues health issue(s), @notOnHost not on host">
-                                                        <i class="fa-solid fa-triangle-exclamation"></i> @totalWarnings
-                                                    </span>
+                                                    <div class="text-warning">Map metadata unavailable or incomplete</div>
                                                 }
-                                                else
+                                                @if (healthIssues > 0)
                                                 {
-                                                    <span class="badge bg-light text-muted">OK</span>
+                                                    <div class="text-warning">@healthIssues map health issue(s)</div>
+                                                }
+                                                @if (incompleteFiles > 0)
+                                                {
+                                                    <div class="text-warning" title="Required files are missing, incomplete, or cannot be verified against the download source.">@incompleteFiles map(s): files not verified</div>
+                                                }
+                                                @if (rotation is null || unknownFiles > 0)
+                                                {
+                                                    <div class="text-warning">File evidence unavailable or incomplete</div>
+                                                }
+                                                else if (names.Count > 0 && incompleteFiles == 0)
+                                                {
+                                                    <div class="text-success">@(names.All(name => BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, name)) ? "No custom map files required" : "Map files verified")</div>
+                                                }
+                                                else if (names.Count == 0)
+                                                {
+                                                    <div class="text-muted">No maps to verify</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                @foreach (var target in group.Targets)
+                                                {
+                                                    var evidence = Model.RotationData.Assignments.First(item => item.Assignment.MapRotationServerAssignmentId == target.MapRotationServerAssignmentId);
+                                                    <div class="mb-2">
+                                                        <code>@(target.ConfigVariableName ?? "Files only")</code>
+                                                        <small class="d-block">@target.ConfigFilePath</small>
+                                                        <span class="@(evidence.ConfigurationMatches == true ? "text-success" : "text-warning")">@evidence.ConfigurationEvidence</span>
+                                                    </div>
                                                 }
                                             </td>
                                             <td>
