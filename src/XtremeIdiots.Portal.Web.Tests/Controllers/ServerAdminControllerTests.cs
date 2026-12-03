@@ -70,6 +70,8 @@ public class ServerAdminControllerTests
             new PlayerProfileService(mockRepositoryApiClient.Object, memoryCache, enrichmentCoordinator, Mock.Of<ILogger<PlayerProfileService>>()),
             mockAdminActionTopics.Object,
             memoryCache,
+            new AdminServerRotationService(mockRepositoryApiClient.Object, mockServersApiClient.Object,
+                Mock.Of<IMapMetadataService>(), enrichmentCoordinator, Mock.Of<ILogger<AdminServerRotationService>>()),
             telemetryClient,
             mockLogger.Object,
             mockConfiguration.Object,

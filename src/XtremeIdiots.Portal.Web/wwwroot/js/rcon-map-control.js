@@ -31,39 +31,66 @@ var RconMapControl = (function () {
         bindActions();
     }
 
+    function appendMaps(maps, carousel) {
+        carousel.attr('role', 'list');
+        maps.forEach(function (map) {
+            var mapCard = $('<div>', { class: 'map-card', role: 'listitem' });
+            var imgSrc = map.hasImage && map.mapImageUri ? map.mapImageUri : '/images/noimage.jpg';
+            var mapImg = $('<img>', {
+                src: imgSrc,
+                class: 'map-card-image',
+                alt: map.mapTitle,
+                onerror: "this.src='/images/noimage.jpg'"
+            });
+            var cardBody = $('<div>', { class: 'map-card-body' });
+            var mapTitle = $('<div>', { class: 'map-card-title', title: map.mapTitle }).text(map.mapTitle);
+            cardBody.append(mapTitle);
+            if (map.gameMode) cardBody.append($('<div>', { class: 'small text-muted' }).text(map.gameMode));
+            if (_canChangeMap) {
+                cardBody.append($('<button>', {
+                    class: 'btn btn-sm btn-primary map-card-btn load-map-btn',
+                    'data-map-name': map.mapName
+                }).append($('<i>', { class: 'fa-solid fa-play' }), document.createTextNode(' Load Map')));
+            }
+            carousel.append(mapCard.append(mapImg).append(cardBody));
+        });
+    }
+
     function loadRotation() {
         $.ajax({
             type: 'GET',
             url: '/ServerAdmin/GetMapRotation/' + _serverId,
             success: function (result) {
-                if (result.success && result.maps && result.maps.length > 0) {
-                    var carousel = $(_selectors.carousel);
-                    carousel.empty();
-
-                    result.maps.forEach(function (map) {
-                        var mapCard = $('<div>', { class: 'map-card' });
-                        var imgSrc = map.hasImage && map.mapImageUri ? map.mapImageUri : '/images/noimage.jpg';
-                        var mapImg = $('<img>', {
-                            src: imgSrc,
-                            class: 'map-card-image',
-                            alt: map.mapTitle,
-                            onerror: "this.src='/images/noimage.jpg'"
+                var carousel = $(_selectors.carousel).empty();
+                var container = $(_selectors.container);
+                container.find('.assigned-rotations').remove();
+                $(_selectors.error).hide();
+                var assignments = result.assignedRotations || [];
+                var hasLegacy = result.maps && result.maps.length > 0 &&
+                    !assignments.some(function (item) { return item.mapRotationServerAssignmentId === result.legacyAssignmentId; });
+                carousel.toggleClass('d-none', !hasLegacy);
+                if (hasLegacy) appendMaps(result.maps, carousel);
+                if (result.success && (hasLegacy || assignments.length > 0)) {
+                    if (assignments.length > 0) {
+                        var assigned = $('<div>', { class: 'assigned-rotations' });
+                        assigned.append($('<p>', { class: 'small text-muted' })
+                            .text('Active assignments are shown separately. No assignment is identified as the currently live playlist.'));
+                        assignments.forEach(function (item) {
+                            var label = item.rotationTitle + ' (' + (item.configVariableName || 'Files only') + ')';
+                            var section = $('<section>', { class: 'mb-4', 'aria-label': label });
+                            section.append($('<h6>').text(label));
+                            if (item.configFilePath) section.append($('<p>', { class: 'small text-muted' }).text(item.configFilePath));
+                            if (!item.metadataAvailable) {
+                                section.append($('<p>', { class: 'text-warning' }).text('Assigned rotation metadata is unavailable.'));
+                            } else {
+                                var strip = $('<div>', { class: 'd-flex overflow-auto gap-2 pb-2' });
+                                appendMaps(item.maps || [], strip);
+                                section.append(strip);
+                            }
+                            assigned.append(section);
                         });
-                        var cardBody = $('<div>', { class: 'map-card-body' });
-                        var mapTitle = $('<div>', { class: 'map-card-title', title: map.mapTitle }).text(map.mapTitle);
-
-                        cardBody.append(mapTitle);
-                        if (map.gameMode) cardBody.append($('<div>', { class: 'small text-muted' }).text(map.gameMode));
-                        if (_canChangeMap) {
-                            var loadBtn = $('<button>', {
-                                class: 'btn btn-sm btn-primary map-card-btn load-map-btn',
-                                'data-map-name': map.mapName
-                            }).html('<i class="fa-solid fa-play"></i> Load Map');
-                            cardBody.append(loadBtn);
-                        }
-                        mapCard.append(mapImg).append(cardBody);
-                        carousel.append(mapCard);
-                    });
+                        container.append(assigned);
+                    }
 
                     $(_selectors.loading).hide();
                     $(_selectors.container).show();
@@ -73,6 +100,8 @@ var RconMapControl = (function () {
                     $(_selectors.loading).hide();
                     $(_selectors.error).text('No maps in rotation').show();
                 }
+                if (result.assignmentsAvailable === false)
+                    $(_selectors.error).text('Assigned rotation data is incomplete or unavailable.').show();
             },
             error: function () {
                 $(_selectors.loading).hide();
