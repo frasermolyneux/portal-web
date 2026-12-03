@@ -60,7 +60,7 @@ public sealed class ForumPlaytimeController(
             async token =>
             {
                 var response = await repository.Playtime.V1.GetLeaderboard(take, token).ConfigureAwait(false);
-                if (!response.IsSuccess || response.Result?.Data is not { Entries: not null } data)
+                if (!response.IsSuccess || response.Result?.Data is not { Entries: not null } data || data.Entries.Count > take)
                     throw new InvalidOperationException("Playtime leaderboard is unavailable.");
                 return data;
             }, logger, cancellationToken).ConfigureAwait(false);

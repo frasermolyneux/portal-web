@@ -19,10 +19,12 @@ public sealed class ForumServersController(
     IRepositoryApiClient repository, ILogger<ForumServersController> logger) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get(CancellationToken cancellationToken)
+    public async Task<IActionResult> Get(int offset = 0, int take = ForumPagination.MaxTake, CancellationToken cancellationToken = default)
     {
+        if (!ForumPagination.IsValid(offset, take))
+            return BadRequest();
+
         const int pageSize = 200;
-        const int maxServers = 1000;
         var servers = new List<GameServerDto>();
         var statusTask = repository.LiveStatus.V1.GetAllGameServerLiveStatuses(cancellationToken);
         int? total = null;
@@ -31,7 +33,7 @@ public sealed class ForumServersController(
             var response = await repository.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
                 servers.Count, pageSize, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccess || response.Result?.Data?.Items is not { } items ||
-                response.Result.Pagination?.FilteredCount is not { } count || count < 0 || count > maxServers ||
+                response.Result.Pagination?.FilteredCount is not { } count || count < 0 ||
                 (total.HasValue && total != count))
             {
                 await statusTask.ConfigureAwait(false);
@@ -57,9 +59,11 @@ public sealed class ForumServersController(
             return Unavailable("duplicate server data");
 
         var byServer = live.ToDictionary(status => status.ServerId);
+        var publicServers = servers.Where(server => server.ServerListEnabled)
+            .OrderBy(server => server.ServerListPosition).ThenBy(server => server.GameServerId).ToArray();
         return Ok(new
         {
-            servers = servers.Where(server => server.ServerListEnabled).Select(server =>
+            servers = publicServers.Skip(offset).Take(take).Select(server =>
             {
                 byServer.TryGetValue(server.GameServerId, out var status);
                 return new
@@ -76,14 +80,18 @@ public sealed class ForumServersController(
                     mod = status?.Mod,
                     lastUpdated = status?.LastUpdated
                 };
-            }).ToArray()
+            }).ToArray(),
+            nextOffset = ForumPagination.NextOffset(offset, take, publicServers.Length)
         });
     }
 
     [HttpGet("{id:guid}/player-count-history")]
     public async Task<IActionResult> PlayerCountHistory(Guid id, [FromServices] ServerStatisticsService statistics,
-        CancellationToken cancellationToken)
+        int offset = 0, int take = ForumPagination.MaxTake, CancellationToken cancellationToken = default)
     {
+        if (!ForumPagination.IsValid(offset, take))
+            return BadRequest();
+
         var server = await repository.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
         if (server.IsNotFound || server.Result?.Data is { ServerListEnabled: false })
             return NotFound();
@@ -93,11 +101,13 @@ public sealed class ForumServersController(
         var result = await statistics.GetAsync(id, cancellationToken).ConfigureAwait(false);
         if (result.Data is null)
             return Unavailable("player count history");
+        var points = result.Data.PlayerCounts.OrderBy(point => point.Timestamp).ThenBy(point => point.PlayerCount).ToArray();
         return Ok(new
         {
             state = result.State.ToString().ToLowerInvariant(),
             observedAtUtc = result.ObservedAt,
-            points = result.Data.PlayerCounts
+            points = points.Skip(offset).Take(take).ToArray(),
+            nextOffset = ForumPagination.NextOffset(offset, take, points.Length)
         });
     }
 

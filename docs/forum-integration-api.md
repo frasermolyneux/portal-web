@@ -33,8 +33,6 @@ list. Each item has `gameServerId`, plain-text `title`, `gameType`, `hostname`,
 `lastUpdated`. Live fields are null when there is no status; a status is a
 snapshot and `lastUpdated` does not guarantee freshness. A required dependency
 failure returns 503.
-The endpoint also returns 503 rather than a partial list if more than 1,000
-public servers are configured.
 
 `GET /api/integration/v1/servers/{id}/players` is anonymous and no-store. Its
 `data` array has `num`, `name`, `score`, `ping`, `countryCode`, `countryName`,
@@ -51,6 +49,13 @@ samples from the last 48 hours at fetch time, not interpolated counts; an empty
 array means no samples, not zero occupancy. Cached stale data may cover an
 earlier 48-hour window. Private or missing servers return 404 and unavailable
 history returns 503.
+
+These three endpoints accept `offset` (default 0, nonnegative) and `take`
+(default 200, between 1 and 200). Follow `nextOffset` until it is null to read
+all available pages. Invalid parameters return 400. Each page is an independent
+live view, not a consistent snapshot: changes between requests may cause
+duplicates or omissions. Refresh the collection when necessary. These limits
+bound response arrays, not upstream requests or memory use.
 
 `GET /api/integration/v1/playtime-totals` requires Dashboard.Read and is
 no-store. `fromUtc` is the Unix epoch, `toUtc` is the query end, and

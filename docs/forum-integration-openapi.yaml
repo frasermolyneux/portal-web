@@ -11,6 +11,9 @@ paths:
     get:
       summary: Public server list and live snapshots
       security: []
+      parameters:
+        - $ref: '#/components/parameters/ForumOffset'
+        - $ref: '#/components/parameters/ForumTake'
       responses:
         '200':
           description: No-store response in configured server-list order. Null live fields mean no snapshot; snapshots may be stale.
@@ -18,11 +21,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [servers]
+                required: [servers, nextOffset]
                 properties:
+                  nextOffset: { type: integer, nullable: true }
                   servers:
                     type: array
-                    maxItems: 1000
+                    maxItems: 200
                     items:
                       type: object
                       required: [gameServerId, title, gameType, hostname, queryPort, isOnline, currentPlayers, maxPlayers, currentMap, mod, lastUpdated]
@@ -38,6 +42,7 @@ paths:
                         currentMap: { type: string, nullable: true }
                         mod: { type: string, nullable: true }
                         lastUpdated: { type: string, format: date-time, nullable: true }
+        '400': { description: Invalid paging parameters. }
         '503': { description: Required dependency unavailable. }
   /api/integration/v1/servers/{id}/players:
     get:
@@ -46,6 +51,8 @@ paths:
       security: []
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/ForumOffset'
+        - $ref: '#/components/parameters/ForumTake'
       responses:
         '200':
           description: No-store roster; missing and private servers return an empty array.
@@ -53,10 +60,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, nextOffset]
                 properties:
+                  nextOffset: { type: integer, nullable: true }
                   data:
                     type: array
+                    maxItems: 200
                     items:
                       type: object
                       required: [num, name, score, ping, countryCode, countryName, currentSessionObservedSeconds]
@@ -68,6 +77,7 @@ paths:
                         countryCode: { type: string, nullable: true }
                         countryName: { type: string, nullable: true }
                         currentSessionObservedSeconds: { type: integer, format: int64, nullable: true }
+        '400': { description: Invalid paging parameters. }
         '503': { description: Required dependency unavailable. }
   /api/integration/v1/servers/{id}/player-count-history:
     get:
@@ -76,6 +86,8 @@ paths:
       security: []
       parameters:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/ForumOffset'
+        - $ref: '#/components/parameters/ForumTake'
       responses:
         '200':
           description: No-store sample series.
@@ -83,18 +95,21 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [state, observedAtUtc, points]
+                required: [state, observedAtUtc, points, nextOffset]
                 properties:
                   state: { type: string, enum: [available, stale] }
                   observedAtUtc: { type: string, format: date-time }
+                  nextOffset: { type: integer, nullable: true }
                   points:
                     type: array
+                    maxItems: 200
                     items:
                       type: object
                       required: [timestamp, playerCount]
                       properties:
                         timestamp: { type: string, format: date-time }
                         playerCount: { type: integer }
+        '400': { description: Invalid paging parameters. }
         '404': { description: Server missing or not public. }
         '503': { description: Required dependency unavailable. }
   /api/integration/v1/playtime-totals:
@@ -141,6 +156,7 @@ paths:
                 properties:
                   entries:
                     type: array
+                    maxItems: 100
                     items:
                       type: object
                       required: [rank, playerId, username, gameType, measuredSeconds, unclassifiedPlayerSeconds, humanOnlyCoverage]
@@ -1074,6 +1090,14 @@ paths:
           description: Portal sign-in required for archive grants.
 components:
   parameters:
+    ForumOffset:
+      in: query
+      name: offset
+      schema: { type: integer, minimum: 0, default: 0 }
+    ForumTake:
+      in: query
+      name: take
+      schema: { type: integer, minimum: 1, maximum: 200, default: 200 }
     Antiforgery:
       in: header
       name: RequestVerificationToken

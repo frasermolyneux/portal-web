@@ -46,8 +46,8 @@ public sealed class ForumIntegrationHttpTests
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(
                 [
-                    Fixture<GameServerDto>(new { GameServerId = publicId, GameType = GameType.CallOfDuty4, Title = "Public", Hostname = "example.test", QueryPort = 28960, ServerListEnabled = true, RconEnabled = true }),
-                    Fixture<GameServerDto>(new { GameServerId = noStatusId, GameType = GameType.CallOfDuty5, Title = "No status", ServerListEnabled = true }),
+                    Fixture<GameServerDto>(new { GameServerId = publicId, GameType = GameType.CallOfDuty4, Title = "Public", Hostname = "example.test", QueryPort = 28960, ServerListEnabled = true, RconEnabled = true, ServerListPosition = 1 }),
+                    Fixture<GameServerDto>(new { GameServerId = noStatusId, GameType = GameType.CallOfDuty5, Title = "No status", ServerListEnabled = true, ServerListPosition = 2 }),
                     Fixture<GameServerDto>(new { GameServerId = privateId, Title = "Private", ServerListEnabled = false })
                 ]))
                 { Pagination = new ApiPagination(3, 3, 0, 200) }));
@@ -86,7 +86,8 @@ public sealed class ForumIntegrationHttpTests
         {
             GameServerId = Guid.NewGuid(),
             Title = $"Server {index}",
-            ServerListEnabled = true
+            ServerListEnabled = true,
+            ServerListPosition = index
         })).ToArray();
         repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
             .ReturnsAsync(OkCollection(Array.Empty<GameServerLiveStatusDto>()));
@@ -102,26 +103,42 @@ public sealed class ForumIntegrationHttpTests
         if (!changed)
         {
             var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(201, body.GetProperty("servers").GetArrayLength());
+            Assert.Equal(200, body.GetProperty("servers").GetArrayLength());
+            Assert.Equal(200, body.GetProperty("nextOffset").GetInt32());
+            using var last = await host.Client.GetAsync("/api/integration/v1/servers?offset=200");
+            var lastBody = await last.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("Server 200", Assert.Single(lastBody.GetProperty("servers").EnumerateArray()).GetProperty("title").GetString());
+            Assert.Equal(JsonValueKind.Null, lastBody.GetProperty("nextOffset").ValueKind);
         }
     }
 
     [Fact]
-    public async Task PublicServers_RejectsExcessiveServerCountWithoutReturningPartialList()
+    public async Task PublicServers_DoesNotCapTotalServerCount()
     {
         await using var host = await PortalWebTestHost.CreateAsync();
         var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var servers = Enumerable.Range(0, 1001).Select(index => Fixture<GameServerDto>(new
+        {
+            GameServerId = Guid.NewGuid(),
+            Title = $"Server {index}",
+            ServerListEnabled = true,
+            ServerListPosition = index
+        })).ToArray();
         repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
             .ReturnsAsync(OkCollection(Array.Empty<GameServerLiveStatusDto>()));
         repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
-                0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
-                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([]))
-                { Pagination = new ApiPagination(1001, 1001, 0, 200) }));
-        using var response = await host.Client.GetAsync("/api/integration/v1/servers");
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+                It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((GameType[]? _, Guid[]? _, GameServerFilter? _, int skip, int _, GameServerOrder? _, CancellationToken _) =>
+                new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                    new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(servers.Skip(skip).Take(200)))
+                    { Pagination = new ApiPagination(1001, 1001, skip, 200) }));
+        using var response = await host.Client.GetAsync("/api/integration/v1/servers?offset=1000");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Server 1000", Assert.Single(body.GetProperty("servers").EnumerateArray()).GetProperty("title").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("nextOffset").ValueKind);
         repository.Verify(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
-            It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()), Times.Once);
+            It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()), Times.Exactly(6));
     }
 
     [Fact]
@@ -150,6 +167,14 @@ public sealed class ForumIntegrationHttpTests
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("available", body.GetProperty("state").GetString());
         Assert.Equal(new[] { 3, 7 }, body.GetProperty("points").EnumerateArray().Select(p => p.GetProperty("playerCount").GetInt32()));
+        using var firstPage = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?take=1");
+        var firstBody = await firstPage.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(3, Assert.Single(firstBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
+        Assert.Equal(1, firstBody.GetProperty("nextOffset").GetInt32());
+        using var secondPage = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?offset=1&take=1");
+        var secondBody = await secondPage.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, Assert.Single(secondBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
+        Assert.Equal(JsonValueKind.Null, secondBody.GetProperty("nextOffset").ValueKind);
         using var denied = await host.Client.GetAsync($"/api/integration/v1/servers/{privateId}/player-count-history");
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         repository.Verify(r => r.GameServersStats.V1.GetGameServerStatusStats(privateId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -168,6 +193,34 @@ public sealed class ForumIntegrationHttpTests
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerStatDto>>(HttpStatusCode.ServiceUnavailable));
         using var response = await host.Client.GetAsync($"/api/integration/v1/servers/{id}/player-count-history");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PublicServerHistory_BoundsPagesWithoutDroppingSamples()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var id = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+        repository.Setup(r => r.GameServers.V1.GetGameServer(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK,
+                new ApiResponse<GameServerDto>(Fixture<GameServerDto>(new { GameServerId = id, ServerListEnabled = true }))));
+        repository.Setup(r => r.GameServersStats.V1.GetGameServerStatusStats(id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(Enumerable.Range(0, 201)
+                .Select(index => Fixture<GameServerStatDto>(new { Timestamp = now.AddMinutes(-index), PlayerCount = index })).ToArray()));
+
+        using var first = await host.Client.GetAsync($"/api/integration/v1/servers/{id}/player-count-history");
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(200, firstBody.GetProperty("points").GetArrayLength());
+        Assert.Equal(200, firstBody.GetProperty("nextOffset").GetInt32());
+        using var last = await host.Client.GetAsync($"/api/integration/v1/servers/{id}/player-count-history?offset=200");
+        var lastBody = await last.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, Assert.Single(lastBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
+        Assert.Equal(JsonValueKind.Null, lastBody.GetProperty("nextOffset").ValueKind);
+        using var beyond = await host.Client.GetAsync($"/api/integration/v1/servers/{id}/player-count-history?offset=2147483647");
+        var beyondBody = await beyond.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Empty(beyondBody.GetProperty("points").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, beyondBody.GetProperty("nextOffset").ValueKind);
     }
 
     [Fact]
@@ -286,6 +339,38 @@ public sealed class ForumIntegrationHttpTests
         using var response = await host.Client.SendAsync(request);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         repository.Verify(r => r.Playtime.V1.GetLeaderboard(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PlaytimeLeaderboard_RejectsUpstreamResultsExceedingTake()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>())
+            .Setup(r => r.Playtime.V1.GetLeaderboard(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<PlaytimeLeaderboardDto>(HttpStatusCode.OK,
+                new ApiResponse<PlaytimeLeaderboardDto>(new PlaytimeLeaderboardDto
+                {
+                    Entries = [new() { GameType = GameType.CallOfDuty4 }, new() { GameType = GameType.CallOfDuty4 }]
+                })));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/playtime-leaderboard?take=1");
+        request.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("offset=-1")]
+    [InlineData("offset=invalid")]
+    [InlineData("take=0")]
+    [InlineData("take=201")]
+    public async Task PublicCollections_RejectInvalidPaging(string query)
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        foreach (var path in new[] { "/api/integration/v1/servers", $"/api/integration/v1/servers/{Guid.NewGuid()}/players", $"/api/integration/v1/servers/{Guid.NewGuid()}/player-count-history" })
+        {
+            using var response = await host.Client.GetAsync($"{path}?{query}");
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
     }
 
     [Theory]
