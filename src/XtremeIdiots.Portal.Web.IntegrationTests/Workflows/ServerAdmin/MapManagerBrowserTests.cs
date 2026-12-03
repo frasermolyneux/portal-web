@@ -11,6 +11,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.MapRotations;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Maps;
 using XtremeIdiots.Portal.Web.IntegrationTests.Authentication;
 using XtremeIdiots.Portal.Web.IntegrationTests.Playwright;
+using XtremeIdiots.Portal.Web.IntegrationTests.Synchronization;
 
 namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.ServerAdmin;
 
@@ -26,6 +27,7 @@ public sealed class MapManagerBrowserTests
         await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, scenario.ConfigureServices);
         var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/MapManager/Manage/{scenario.GameServerId}").AbsoluteUri);
         Assert.True(response?.Ok);
+        await Assertions.Expect(browser.Page.Locator("#rotationHealthStatus")).ToContainTextAsync("Health checks finished");
 
         await Assertions.Expect(browser.Page.Locator(".active-rotation")).ToHaveCountAsync(2);
         await Assertions.Expect(browser.Page.Locator(".active-rotation").First).ToContainTextAsync("scr_small_rotation");
@@ -59,6 +61,63 @@ public sealed class MapManagerBrowserTests
 
         Assert.Empty(scenario.Commands);
         browser.AssertNoBrowserErrors();
+    }
+
+    [Fact]
+    public async Task Manage_RemainsUsableWhileHealthVerificationIsHeld_ThenRendersEvidenceOnce()
+    {
+        var scenario = AssignedScenario(false);
+        var gate = new RequestGate(hold: true);
+        scenario.ServersClient.Setup(x => x.Maps.V1.VerifyServerMaps(scenario.GameServerId, It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (Guid _, List<string> _, CancellationToken token) =>
+            {
+                await gate.WaitAsync(token);
+                return new ApiResult<MapVerificationCollectionDto>(HttpStatusCode.OK,
+                    new ApiResponse<MapVerificationCollectionDto>(new MapVerificationCollectionDto([new MapVerificationResultDto("mp_repeat", false)])));
+            });
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, scenario.ConfigureServices);
+        try
+        {
+            var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/MapManager/Manage/{scenario.GameServerId}").AbsoluteUri,
+                new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            Assert.True(response?.Ok);
+            await gate.Entered.WaitAsync(TimeSpan.FromSeconds(10));
+            await Assertions.Expect(browser.Page.Locator(".active-rotation")).ToHaveCountAsync(2);
+            await Assertions.Expect(browser.Page.Locator("#rotationHealthStatus")).ToContainTextAsync("loading separately");
+            await browser.Page.Locator("#remote-tab-btn").ClickAsync();
+            await Assertions.Expect(browser.Page.Locator("#remoteMapsTable")).ToContainTextAsync("Small playlist");
+            await browser.Page.Locator("#assignments-tab-btn").ClickAsync();
+            await Assertions.Expect(browser.Page.Locator("#assignments-tab")).Not.ToContainTextAsync("Map files verified");
+            gate.Release();
+            await Assertions.Expect(browser.Page.Locator("#rotationHealthStatus")).ToContainTextAsync("Health checks finished");
+            await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("files not verified");
+            await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("Target config matches assigned playlist");
+            await browser.Page.Locator("#rotation-tab-btn").ClickAsync();
+            await Assertions.Expect(browser.Page.Locator(".active-rotation").First.Locator("[data-map-file-status]")).ToContainTextAsync(["Files not verified", "Files not verified"]);
+            scenario.ServersClient.Verify(x => x.Maps.V1.VerifyServerMaps(scenario.GameServerId, It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+            Assert.Empty(scenario.Commands);
+            browser.AssertNoBrowserErrors();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    [Fact]
+    public async Task Manage_HealthRequestFailureLeavesEvidenceUnknown()
+    {
+        var scenario = AssignedScenario(false);
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, scenario.ConfigureServices);
+        await browser.Page.RouteAsync("**/MapManager/GetRotationHealth/*",
+            route => route.FulfillAsync(new() { Status = 503, ContentType = "application/json", Body = "{}" }));
+        await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/MapManager/Manage/{scenario.GameServerId}").AbsoluteUri);
+        await Assertions.Expect(browser.Page.Locator("#rotationHealthStatus")).ToContainTextAsync("Health remains unknown");
+        await browser.Page.Locator("#assignments-tab-btn").ClickAsync();
+        await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("File evidence unavailable");
+        await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("Configuration evidence unavailable");
+        await Assertions.Expect(browser.Page.Locator("#assignments-tab")).Not.ToContainTextAsync("Map files verified");
+        scenario.ServersClient.Verify(x => x.Maps.V1.VerifyServerMaps(It.IsAny<Guid>(), It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

@@ -66,7 +66,6 @@ public class MapManagerController(
                 null, null, 0, 50, MapsOrder.MapNameAsc).ConfigureAwait(false);
 
             var rotations = await rotationService.LoadAsync(id, cancellationToken, mapsCollectionApiResponse.Result?.Data?.Items).ConfigureAwait(false);
-            await rotationService.CheckHealthAsync(id, gameServerData.GameType, rotations, cancellationToken).ConfigureAwait(false);
             var allMaps = (mapsCollectionApiResponse.Result?.Data?.Items ?? [])
                 .Concat(rotations.Maps.Values).DistinctBy(map => map.MapId).ToList();
 
@@ -83,6 +82,33 @@ public class MapManagerController(
 
             return View(viewModel);
         }, nameof(Manage)).ConfigureAwait(false);
+    }
+
+    [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> GetRotationHealth(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await ExecuteWithErrorHandlingAsync(async () =>
+        {
+            var (actionResult, gameServerData) = await GetAuthorizedGameServerAsync(
+                id, AuthPolicies.GameServers_Maps_Read, nameof(GetRotationHealth), "Maps", cancellationToken).ConfigureAwait(false);
+            if (actionResult != null)
+                return actionResult;
+
+            var rotations = await rotationService.LoadAsync(id, cancellationToken).ConfigureAwait(false);
+            await rotationService.CheckHealthAsync(id, gameServerData!.GameType, rotations, cancellationToken).ConfigureAwait(false);
+            return Json(new
+            {
+                assignmentsAvailable = rotations.MembershipsAvailable,
+                mapFiles = rotations.VerifiedMapFiles,
+                assignments = rotations.Assignments.Select(item => new
+                {
+                    item.Assignment.MapRotationServerAssignmentId,
+                    item.ConfigurationMatches,
+                    item.ConfigurationEvidence
+                })
+            });
+        }, nameof(GetRotationHealth)).ConfigureAwait(false);
     }
 
     /// <summary>

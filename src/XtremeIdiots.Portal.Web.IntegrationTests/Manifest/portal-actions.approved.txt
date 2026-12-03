@@ -192,6 +192,7 @@ XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Index#GET#MapDownload
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Manifest#GET#MapDownloads/Manifest#(System.String,System.String,System.String)|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.MapDownloadsController#Manifest#GET#api/integration/v1/downloads/manifest#(System.String,System.String,System.String)|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.MapManagerController#DeleteMapFromHost#POST#MapManager/DeleteMapFromHost#(XtremeIdiots.Portal.Web.ViewModels.DeleteMapFromHostModel)|StateChange
+XtremeIdiots.Portal.Web.Controllers.MapManagerController#GetRotationHealth#GET#MapManager/GetRotationHealth#(System.Guid)|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.MapManagerController#Manage#GET#MapManager/Manage#(System.Guid)|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.MapManagerController#PushMapToRemote#POST#MapManager/PushMapToRemote#(XtremeIdiots.Portal.Web.ViewModels.PushMapToRemoteViewModel)|StateChange
 XtremeIdiots.Portal.Web.Controllers.MapRotationsController#ActivateAssignment#POST#MapRotations/ActivateAssignment#(System.Guid,System.Guid)|StateChange

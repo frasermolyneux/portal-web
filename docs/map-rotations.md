@@ -36,6 +36,9 @@ variable and activation state, including inactive assignments. Missing assignmen
 or rotation metadata is reported as unavailable, not as proof of non-membership.
 
 The **Map Rotations** tab separates map/file evidence from target configuration.
+File/configuration health loads once in a separate authorized request after the
+page renders, so slow host verification does not block navigation. Evidence stays
+unavailable until returned; a failed check never implies healthy files or config.
 Read-only file verification checks required redirect files and sizes, not just
 whether a map directory exists. A config match compares the uncommented target
 variable's ordered maps and modes (including standard-variable continuations) with

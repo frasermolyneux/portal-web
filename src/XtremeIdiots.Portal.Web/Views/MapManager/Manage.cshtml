@@ -8,7 +8,8 @@
     var assignmentGroups = Model.RotationAssignments.AssignmentGroups();
 }
 
-<div class="wrapper wrapper-content animated fadeInRight">
+<div class="wrapper wrapper-content animated fadeInRight" id="mapManager"
+     data-health-url="@Url.Action("GetRotationHealth", "MapManager", new { id = Model.GameServer.GameServerId })">
 
     <input type="hidden" id="pushMapGameType" value="@Model.GameServer.GameType" />
 
@@ -66,6 +67,8 @@
             </ul>
 
             <div class="tab-content pt-3">
+                <p id="rotationHealthStatus" class="small text-muted" role="status">File and configuration evidence is loading separately. You can use the page while checks run.</p>
+                <noscript><p class="text-warning">JavaScript is required to load file and configuration evidence.</p></noscript>
                 @{
                     var mapsById = Model.Maps.ToDictionary(m => m.MapId);
                     var mapsByName = Model.Maps.GroupBy(m => m.MapName, StringComparer.OrdinalIgnoreCase)
@@ -198,7 +201,7 @@
                                                     <span class="text-muted">No Map Files</span>
                                                 }
                                             </td>
-                                            <td>
+                                            <td data-map-file-status="@mapName" data-built-in="@BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, mapName).ToString().ToLowerInvariant()">
                                                 @if (BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, mapName))
                                                 {
                                                     <span class="badge bg-info">Built-in: no custom files required</span>
@@ -393,6 +396,8 @@
                                                 {
                                                     <div class="text-warning">@healthIssues map health issue(s)</div>
                                                 }
+                                                <div data-map-file-group="@System.Text.Json.JsonSerializer.Serialize(names)" data-metadata-available="@assigned.MetadataAvailable.ToString().ToLowerInvariant()"
+                                                     data-built-in="@names.All(name => BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, name)).ToString().ToLowerInvariant()">
                                                 @if (incompleteFiles > 0)
                                                 {
                                                     <div class="text-warning" title="Required files are missing, incomplete, or cannot be verified against the download source.">@incompleteFiles map(s): files not verified</div>
@@ -409,6 +414,7 @@
                                                 {
                                                     <div class="text-muted">No maps to verify</div>
                                                 }
+                                                </div>
                                             </td>
                                             <td>
                                                 @foreach (var target in group.Targets)
@@ -417,7 +423,8 @@
                                                     <div class="mb-2">
                                                         <code>@(target.ConfigVariableName ?? "Files only")</code>
                                                         <small class="d-block">@target.ConfigFilePath</small>
-                                                        <span class="@(evidence.ConfigurationMatches == true ? "text-success" : "text-warning")">@evidence.ConfigurationEvidence</span>
+                                                        <span data-config-evidence="@target.MapRotationServerAssignmentId"
+                                                              class="@(evidence.ConfigurationMatches == true ? "text-success" : "text-warning")">@evidence.ConfigurationEvidence</span>
                                                     </div>
                                                 }
                                             </td>
