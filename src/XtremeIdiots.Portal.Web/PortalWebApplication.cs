@@ -128,6 +128,7 @@ public static class PortalWebApplication
         builder.Services.AddSingleton<DependencyReadCoordinator>();
         builder.Services.AddScoped<IMapMetadataService, MapMetadataService>();
         builder.Services.AddScoped<MapExperienceService>();
+        builder.Services.AddScoped<AdminServerRotationService>();
         builder.Services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
         builder.Services.AddScoped<INamespaceSettingsParser, NamespaceSettingsParser>();
         builder.Services.AddScoped<INamespaceSettingsSerializer, NamespaceSettingsSerializer>();

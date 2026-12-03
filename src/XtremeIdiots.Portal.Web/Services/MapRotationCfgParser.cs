@@ -27,7 +27,7 @@ public static partial class MapRotationCfgParser
 
     // Matches: set sv_maprotation "..." or //set sv_maprotation "..."
     // Captures: optional comment prefix, variable name, quoted value
-    [GeneratedRegex(@"^(\s*//\s*)?set\s+(\S+)\s+""([^""]*)""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^\s*(//\s*)?set\s+(\S+)\s+""([^""]*)""", RegexOptions.IgnoreCase)]
     private static partial Regex SetLineRegex();
 
     private readonly static string[] standardRotationVariables =
@@ -47,11 +47,11 @@ public static partial class MapRotationCfgParser
     [GeneratedRegex(@"(\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s+\d{1,2}\s+\d{2,4})")]
     private static partial Regex DateRegex();
 
-    public static List<ParsedRotation> Parse(string cfgContent)
+    public static List<ParsedRotation> Parse(string cfgContent, string? additionalVariable = null, bool activeOnly = false)
     {
         var lines = cfgContent.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         var declaredVariables = lines.Select(line => SetLineRegex().Match(line))
-            .Where(match => match.Success)
+            .Where(match => match.Success && (!activeOnly || !match.Groups[1].Success))
             .Select(match => match.Groups[2].Value)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var rotations = new List<ParsedRotation>();
@@ -65,10 +65,12 @@ public static partial class MapRotationCfgParser
                 continue;
 
             var isCommented = !string.IsNullOrEmpty(match.Groups[1].Value);
+            if (activeOnly && isCommented)
+                continue;
             var varName = match.Groups[2].Value;
             var value = match.Groups[3].Value;
 
-            if (!IsRotationVariable(varName))
+            if (!IsRotationVariable(varName) && !string.Equals(varName, additionalVariable, StringComparison.OrdinalIgnoreCase))
                 continue;
 
             // Check if this is a continuation variable (e.g., sv_maprotation_1, _2)
@@ -104,6 +106,12 @@ public static partial class MapRotationCfgParser
             var rotation = rotations[i];
             if (continuationParts.TryGetValue(rotation.ConfigVariableName, out var parts))
             {
+                if (activeOnly && parts.GroupBy(part => part.Index).Any(group => group.Count() > 1))
+                {
+                    rotations.RemoveAt(i--);
+                    continue;
+                }
+
                 var currentGameMode = rotation.GameMode;
                 foreach (var part in parts.OrderBy(p => p.Index))
                 {
@@ -120,7 +128,7 @@ public static partial class MapRotationCfgParser
             }
         }
 
-        return [.. rotations.Where(rotation => rotation.MapNames.Count > 0)];
+        return activeOnly ? rotations : [.. rotations.Where(rotation => rotation.MapNames.Count > 0)];
     }
 
     private static bool IsRotationVariable(string varName)

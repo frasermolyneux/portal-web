@@ -46,7 +46,8 @@ public class MapManagerControllerTests
         using var coordinator = new DependencyReadCoordinator();
         using var telemetryConfiguration = new TelemetryConfiguration();
         var sut = new MapManagerController(auth.Object, repository.Object, Mock.Of<IServersApiClient>(), sync.Object,
-            Mock.Of<IMapMetadataService>(), coordinator, new TelemetryClient(telemetryConfiguration),
+            new AdminServerRotationService(repository.Object, Mock.Of<IServersApiClient>(), Mock.Of<IMapMetadataService>(),
+                coordinator, NullLogger<AdminServerRotationService>.Instance), new TelemetryClient(telemetryConfiguration),
             NullLogger<MapManagerController>.Instance, new ConfigurationBuilder().Build(), Mock.Of<IAuditLogger>());
         var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([], "Synthetic")) };
         sut.ControllerContext = new ControllerContext { HttpContext = context };
@@ -85,7 +86,8 @@ public class MapManagerControllerTests
         using var coordinator = new DependencyReadCoordinator();
         using var telemetryConfiguration = new TelemetryConfiguration();
         var sut = new MapManagerController(auth.Object, repository.Object, servers.Object, sync.Object,
-            Mock.Of<IMapMetadataService>(), coordinator, new TelemetryClient(telemetryConfiguration),
+            new AdminServerRotationService(repository.Object, servers.Object, Mock.Of<IMapMetadataService>(),
+                coordinator, NullLogger<AdminServerRotationService>.Instance), new TelemetryClient(telemetryConfiguration),
             NullLogger<MapManagerController>.Instance, new ConfigurationBuilder().Build(), Mock.Of<IAuditLogger>());
         var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([], "Synthetic")) };
         sut.ControllerContext = new ControllerContext { HttpContext = context };

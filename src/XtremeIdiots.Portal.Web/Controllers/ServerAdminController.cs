@@ -51,6 +51,7 @@ public class ServerAdminController(
     IPlayerProfileService playerProfileService,
     IAdminActionTopics adminActionTopics,
     IMemoryCache memoryCache,
+    AdminServerRotationService rotationService,
     TelemetryClient telemetryClient,
     ILogger<ServerAdminController> logger,
     IConfiguration configuration,
@@ -755,14 +756,10 @@ public class ServerAdminController(
             if (actionResult is not null)
                 return actionResult;
 
-            var response = await repositoryApiClient.MapRotations.V1.GetEffectiveServerRotation(id, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccess || response.Result?.Data is not { } rotation)
-            {
-                Logger.LogWarning("Failed to get map rotation for server {ServerId}", id);
-                return Json(new { success = false, maps = Array.Empty<object>() });
-            }
+            var data = await rotationService.LoadAsync(id, cancellationToken).ConfigureAwait(false);
+            var rotation = data.EffectiveRotation;
 
-            var entries = rotation.Maps.Select(map => new
+            var entries = (rotation?.Maps ?? []).Select(map => new
             {
                 map.MapName,
                 mapTitle = map.MapName,
@@ -771,7 +768,29 @@ public class ServerAdminController(
                 hasImage = !string.IsNullOrWhiteSpace(map.MapImageUri)
             }).ToList();
 
-            return Json(new { success = true, maps = entries });
+            return Json(new
+            {
+                success = rotation is not null || data.AssignmentsAvailable,
+                maps = entries,
+                assignmentsAvailable = data.MembershipsAvailable,
+                assignedRotations = data.ActiveAssignments.Select(item => new
+                {
+                    item.Assignment.MapRotationServerAssignmentId,
+                    rotationTitle = item.Rotation?.Title ?? "Rotation metadata unavailable",
+                    item.Assignment.ConfigVariableName,
+                    item.Assignment.ConfigFilePath,
+                    item.MetadataAvailable,
+                    maps = item.Maps.Select(map => new
+                    {
+                        map.MapName,
+                        mapTitle = map.MapName,
+                        map.MapImageUri,
+                        map.GameMode,
+                        hasImage = !string.IsNullOrWhiteSpace(map.MapImageUri)
+                    })
+                }),
+                legacyAssignmentId = rotation?.MapRotationServerAssignmentId
+            });
         }, nameof(GetMapRotation)).ConfigureAwait(false);
     }
 
