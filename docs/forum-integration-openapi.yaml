@@ -7,6 +7,120 @@ servers:
 security:
   - portalCookie: []
 paths:
+  /api/integration/v1/servers:
+    get:
+      summary: Public server list and live snapshots
+      security: []
+      responses:
+        '200':
+          description: No-store response in configured server-list order. Null live fields mean no snapshot; snapshots may be stale.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [servers]
+                properties:
+                  servers:
+                    type: array
+                    items:
+                      type: object
+                      required: [gameServerId, title, gameType, hostname, queryPort, isOnline, currentPlayers, maxPlayers, currentMap, mod, lastUpdated]
+                      properties:
+                        gameServerId: { type: string, format: uuid }
+                        title: { type: string }
+                        gameType: { type: string }
+                        hostname: { type: string, nullable: true }
+                        queryPort: { type: integer }
+                        isOnline: { type: boolean, nullable: true }
+                        currentPlayers: { type: integer, nullable: true }
+                        maxPlayers: { type: integer, nullable: true }
+                        currentMap: { type: string, nullable: true }
+                        mod: { type: string, nullable: true }
+                        lastUpdated: { type: string, format: date-time, nullable: true }
+        '503': { description: Required dependency unavailable. }
+  /api/integration/v1/servers/{id}/players:
+    get:
+      summary: Public live player roster
+      description: Duration is observed session seconds to last confirmed presence, not a live clock; null means unavailable or unverified.
+      security: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: No-store roster; missing and private servers return an empty array.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [num, name, score, ping, countryCode, countryName, currentSessionObservedSeconds]
+                      properties:
+                        num: { type: integer }
+                        name: { type: string, nullable: true }
+                        score: { type: integer }
+                        ping: { type: integer }
+                        countryCode: { type: string, nullable: true }
+                        countryName: { type: string, nullable: true }
+                        currentSessionObservedSeconds: { type: integer, format: int64, nullable: true }
+        '503': { description: Required dependency unavailable. }
+  /api/integration/v1/servers/{id}/player-count-history:
+    get:
+      summary: Public server player-count samples
+      description: Actual samples from a 48-hour window at fetch time; stale responses may cover an earlier window. An empty array does not establish zero occupancy.
+      security: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: No-store sample series.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, observedAtUtc, points]
+                properties:
+                  state: { type: string, enum: [available, stale] }
+                  observedAtUtc: { type: string, format: date-time }
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      required: [timestamp, playerCount]
+                      properties:
+                        timestamp: { type: string, format: date-time }
+                        playerCount: { type: integer }
+        '404': { description: Server missing or not public. }
+        '503': { description: Required dependency unavailable. }
+  /api/integration/v1/playtime-totals:
+    get:
+      summary: Recorded aggregate playtime
+      description: Requires Dashboard.Read. Known-map and unknown-map recorded segment durations exclude known bots and include unclassified sessions; coverage is unknown.
+      responses:
+        '200':
+          description: No-store aggregate since Unix epoch; stale data is explicitly marked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fromUtc, toUtc, measuredSeconds, unknownMapSeconds, unclassifiedPlayerSeconds, dataThroughUtc, coverage, state, observedAtUtc]
+                properties:
+                  fromUtc: { type: string, format: date-time }
+                  toUtc: { type: string, format: date-time }
+                  measuredSeconds: { type: integer, format: int64 }
+                  unknownMapSeconds: { type: integer, format: int64 }
+                  unclassifiedPlayerSeconds: { type: integer, format: int64, description: Overlaps the other duration fields; do not add. }
+                  dataThroughUtc: { type: string, format: date-time, nullable: true }
+                  coverage: { type: string, enum: [unknown] }
+                  state: { type: string, enum: [available, stale] }
+                  observedAtUtc: { type: string, format: date-time }
+        '401': { description: Portal sign-in required. }
+        '403': { description: Dashboard access denied. }
+        '503': { description: Required dependency unavailable. }
   /api/integration/v1/siege-mode:
     get:
       summary: Authorized production Siege Mode servers and current sessions
@@ -514,6 +628,9 @@ paths:
                                 nullable: true
                               mapName:
                                 type: string
+                              gameMode:
+                                type: string
+                                nullable: true
                               mapImageUri:
                                 type: string
                                 nullable: true
@@ -539,6 +656,23 @@ paths:
                                 type: number
                                 format: double
                                 nullable: true
+                        managedVariants:
+                          type: array
+                          description: Separate managed playlists; their active variant is not established by this response.
+                          items:
+                            type: object
+                            properties:
+                              mapRotationId: { type: string, format: uuid }
+                              mapRotationServerAssignmentId: { type: string, format: uuid }
+                              rotationTitle: { type: string }
+                              configVariableName: { type: string }
+                              maps:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    mapName: { type: string }
+                                    gameMode: { type: string, nullable: true }
   /api/integration/v1/maps:
     get:
       summary: Search the public map catalogue

@@ -19,10 +19,12 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.ServerAdmin;
 public sealed class CurrentSessionEndpointTests
 {
     [Theory]
-    [InlineData(false, false, 7200L)]
-    [InlineData(true, false, null)]
-    [InlineData(false, true, null)]
-    public async Task PublicRosterShowsFreshSessionsWithoutExposingIdentifiers(bool stale, bool statusFails, long? expected)
+    [InlineData(false, false, 7200L, false)]
+    [InlineData(true, false, null, false)]
+    [InlineData(false, true, null, false)]
+    [InlineData(false, false, 7200L, true)]
+    [InlineData(true, false, null, true)]
+    public async Task PublicRosterShowsFreshSessionsWithoutExposingIdentifiers(bool stale, bool statusFails, long? expected, bool forum)
     {
         var scenario = new MapControlScenario();
         var playerId = Guid.NewGuid();
@@ -57,9 +59,19 @@ public sealed class CurrentSessionEndpointTests
         SetSession(scenario.RepositoryClient, scenario.GameServerId, playerId);
         await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
 
-        using var response = await host.Client.GetAsync($"/Servers/GetLivePlayers/{scenario.GameServerId}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, forum
+            ? $"/api/integration/v1/servers/{scenario.GameServerId}/players"
+            : $"/Servers/GetLivePlayers/{scenario.GameServerId}");
+        if (forum)
+            request.Headers.Add("Origin", "https://test.xtremeidiots.com");
+        using var response = await host.Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        if (forum)
+        {
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            Assert.Equal("https://test.xtremeidiots.com", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
+        }
         var body = await response.Content.ReadAsStringAsync();
         var result = Assert.IsType<JObject>(Assert.Single((JArray)JObject.Parse(body)["data"]!));
         Assert.Equal(expected, result.Value<long?>("currentSessionObservedSeconds"));

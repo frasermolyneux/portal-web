@@ -1,5 +1,6 @@
 using Microsoft.ApplicationInsights;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using MX.Observability.ApplicationInsights.Auditing;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
@@ -186,6 +187,12 @@ public class ServersController(
             return Json(new { data = safePlayers });
         }, nameof(GetLivePlayers)).ConfigureAwait(false);
     }
+
+    [HttpGet("/api/integration/v1/servers/{id:guid}/players")]
+    [EnableCors("ForumIntegration")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> GetForumLivePlayers(Guid id, [FromServices] CurrentSessionService sessions,
+        CancellationToken cancellationToken = default) => GetLivePlayers(id, sessions, cancellationToken);
 
     /// <summary>
     /// Returns the map rotation for a server from the repository (not RCON)
