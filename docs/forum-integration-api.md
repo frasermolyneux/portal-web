@@ -62,6 +62,25 @@ complete coverage. `coverage` is always `unknown`, `state` is `available` or
 data returns 503, never a fabricated zero. Recorded durations are not guaranteed
 complete and do not necessarily represent lifetime play.
 
+`GET /api/integration/v1/playtime-leaderboard?take=10` requires Dashboard.Read
+and is no-store. `take` must be between 1 and 100. The response has `entries`,
+`trackingCoverage`, `dataThroughUtc`, `state` and `observedAtUtc`. Each entry
+contains `rank`, `playerId`, nullable `username`, `gameType`, `measuredSeconds`,
+`unclassifiedPlayerSeconds` and `humanOnlyCoverage`. Measured seconds are
+retained known-map session segments, ranked descending with player ID as a
+tie-breaker. Known bots are excluded and unclassified sessions included;
+unclassified seconds are part of measured seconds. The boolean indicates bot
+classification for these recorded segments, not complete tracking coverage.
+Tracking coverage is `unknown`; `dataThroughUtc` is the latest accepted
+observation, not a completeness guarantee. `state` is `available` or `stale`;
+`observedAtUtc` is the aggregate fetch time. A required unavailable dependency
+returns 503 when no cached result exists.
+
+Rows require game-scoped Players.Read and are filtered after the global top
+`take` are selected. Rank remains the original global position; an empty or
+short list does not imply no other players exist. Nullable usernames and
+tracking gaps must not be interpreted as zero playtime.
+
 `GET /api/integration/v1/server-admin` requires `GameServers.Admin.Read` and
 returns a private, no-store `servers` array matching the Portal index (up to 50
 agent-enabled servers). Each row contains `title` (plain text), `gameType`,

@@ -195,6 +195,81 @@ public sealed class ForumIntegrationHttpTests
     }
 
     [Theory]
+    [InlineData(TestPrincipalProfiles.GameAdmin, 1)]
+    [InlineData(TestPrincipalProfiles.SeniorAdmin, 2)]
+    public async Task PlaytimeLeaderboard_FiltersByGameWithoutRenumbering(string profile, int count)
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var hiddenId = Guid.NewGuid();
+        var visibleId = Guid.NewGuid();
+        repository.Setup(r => r.Playtime.V1.GetLeaderboard(10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<PlaytimeLeaderboardDto>(HttpStatusCode.OK, new ApiResponse<PlaytimeLeaderboardDto>(new PlaytimeLeaderboardDto
+            {
+                Entries =
+                [
+                    new() { PlayerId = hiddenId, Username = "Other game", GameType = GameType.CallOfDuty5, MeasuredSeconds = 120 },
+                    new() { PlayerId = visibleId, Username = "Player", GameType = GameType.CallOfDuty4, MeasuredSeconds = 60, UnclassifiedPlayerSeconds = 10 }
+                ],
+                DataThroughUtc = DateTime.UnixEpoch
+            })));
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/playtime-leaderboard");
+        request.Headers.Add(TestAuthenticationDefaults.HeaderName, profile);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var entries = body.GetProperty("entries");
+        Assert.Equal(count, entries.GetArrayLength());
+        var visible = entries.EnumerateArray().Single(item => item.GetProperty("playerId").GetGuid() == visibleId);
+        Assert.Equal(2, visible.GetProperty("rank").GetInt32());
+        Assert.Equal(60, visible.GetProperty("measuredSeconds").GetInt64());
+        Assert.Equal(10, visible.GetProperty("unclassifiedPlayerSeconds").GetInt64());
+        Assert.Equal("unknown", body.GetProperty("trackingCoverage").GetString());
+        Assert.Equal("available", body.GetProperty("state").GetString());
+        if (count == 1)
+        {
+            Assert.DoesNotContain(hiddenId.ToString(), body.GetRawText());
+            Assert.DoesNotContain("Other game", body.GetRawText());
+        }
+
+        using var otherRequest = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/playtime-leaderboard");
+        otherRequest.Headers.Add(TestAuthenticationDefaults.HeaderName,
+            profile == TestPrincipalProfiles.GameAdmin ? TestPrincipalProfiles.SeniorAdmin : TestPrincipalProfiles.GameAdmin);
+        using var otherResponse = await host.Client.SendAsync(otherRequest);
+        var otherBody = await otherResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(count == 1 ? 2 : 1, otherBody.GetProperty("entries").GetArrayLength());
+        repository.Verify(r => r.Playtime.V1.GetLeaderboard(10, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task PlaytimeLeaderboard_EnforcesAccessLimitsAndDependencyFailures()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        repository.Setup(r => r.Playtime.V1.GetLeaderboard(10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<PlaytimeLeaderboardDto>(HttpStatusCode.ServiceUnavailable));
+        using var anonymous = await host.Client.GetAsync("/api/integration/v1/playtime-leaderboard");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var denied = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/playtime-leaderboard");
+        denied.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.MapRotationReader);
+        using var forbidden = await host.Client.SendAsync(denied);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        foreach (var take in new[] { 0, 101 })
+        {
+            using var invalid = new HttpRequestMessage(HttpMethod.Get, $"/api/integration/v1/playtime-leaderboard?take={take}");
+            invalid.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+            using var badRequest = await host.Client.SendAsync(invalid);
+            Assert.Equal(HttpStatusCode.BadRequest, badRequest.StatusCode);
+        }
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/playtime-leaderboard");
+        request.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+        using var response = await host.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        repository.Verify(r => r.Playtime.V1.GetLeaderboard(It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
     [InlineData(TestPrincipalProfiles.GameAdmin, HttpStatusCode.Forbidden)]
     public async Task SiegeMode_RequiresSiegeAccess(string? profile, HttpStatusCode expected)

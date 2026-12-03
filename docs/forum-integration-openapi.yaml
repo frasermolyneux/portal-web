@@ -121,6 +121,44 @@ paths:
         '401': { description: Portal sign-in required. }
         '403': { description: Dashboard access denied. }
         '503': { description: Required dependency unavailable. }
+  /api/integration/v1/playtime-leaderboard:
+    get:
+      summary: Ranked recorded player playtime
+      description: Requires Dashboard.Read; rows additionally require game-scoped Players.Read. Global ranks may have gaps after filtering; seconds cover retained known-map segments, not lifetime play.
+      parameters:
+        - in: query
+          name: take
+          schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+      responses:
+        '200':
+          description: No-store leaderboard; known bots are excluded and unclassified sessions included.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries, trackingCoverage, dataThroughUtc, state, observedAtUtc]
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [rank, playerId, username, gameType, measuredSeconds, unclassifiedPlayerSeconds, humanOnlyCoverage]
+                      properties:
+                        rank: { type: integer, minimum: 1 }
+                        playerId: { type: string, format: uuid }
+                        username: { type: string, nullable: true }
+                        gameType: { type: string }
+                        measuredSeconds: { type: integer, format: int64 }
+                        unclassifiedPlayerSeconds: { type: integer, format: int64, description: Included in measuredSeconds. }
+                        humanOnlyCoverage: { type: boolean }
+                  trackingCoverage: { type: string, description: Unknown coverage does not establish complete tracking. }
+                  dataThroughUtc: { type: string, format: date-time, nullable: true }
+                  state: { type: string, enum: [available, stale] }
+                  observedAtUtc: { type: string, format: date-time }
+        '400': { description: Invalid take. }
+        '401': { description: Portal sign-in required. }
+        '403': { description: Dashboard access denied. }
+        '503': { description: Required dependency unavailable and no cached result exists. }
   /api/integration/v1/siege-mode:
     get:
       summary: Authorized production Siege Mode servers and current sessions
