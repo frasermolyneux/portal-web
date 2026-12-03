@@ -66,7 +66,7 @@ public sealed class MapManagerBrowserTests
     [Fact]
     public async Task Manage_RemainsUsableWhileHealthVerificationIsHeld_ThenRendersEvidenceOnce()
     {
-        var scenario = AssignedScenario(false);
+        var scenario = AssignedScenario(false, mapCount: 26);
         var gate = new RequestGate(hold: true);
         scenario.ServersClient.Setup(x => x.Maps.V1.VerifyServerMaps(scenario.GameServerId, It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .Returns(async (Guid _, List<string> _, CancellationToken token) =>
@@ -93,7 +93,11 @@ public sealed class MapManagerBrowserTests
             await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("files not verified");
             await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("Target config matches assigned playlist");
             await browser.Page.Locator("#rotation-tab-btn").ClickAsync();
-            await Assertions.Expect(browser.Page.Locator(".active-rotation").First.Locator("[data-map-file-status]")).ToContainTextAsync(["Files not verified", "Files not verified"]);
+            await Assertions.Expect(browser.Page.Locator(".active-rotation").First.Locator("[data-map-file-status]"))
+                .ToContainTextAsync(Enumerable.Repeat("Files not verified", 25));
+            await browser.Page.EvaluateAsync("() => { $('#mapRotationTable').DataTable().page('next').draw(false); }");
+            await Assertions.Expect(browser.Page.Locator("#mapRotationTable [data-map-file-status]")).ToHaveCountAsync(1);
+            await Assertions.Expect(browser.Page.Locator("#mapRotationTable [data-map-file-status]")).ToContainTextAsync("Files not verified");
             scenario.ServersClient.Verify(x => x.Maps.V1.VerifyServerMaps(scenario.GameServerId, It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Once);
             Assert.Empty(scenario.Commands);
             browser.AssertNoBrowserErrors();
@@ -102,6 +106,27 @@ public sealed class MapManagerBrowserTests
         {
             gate.Release();
         }
+    }
+
+    [Fact]
+    public async Task Manage_HealthForChangedTargetsOrPlaylistsStaysUnknown()
+    {
+        var scenario = AssignedScenario(false);
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, scenario.ConfigureServices);
+        await browser.Page.RouteAsync("**/MapManager/GetRotationHealth/*", async route =>
+        {
+            var response = await route.FetchAsync();
+            var json = Newtonsoft.Json.Linq.JObject.Parse(await response.TextAsync());
+            json["snapshot"] = "changed-playlist";
+            await route.FulfillAsync(new() { Response = response, Body = json.ToString() });
+        });
+        await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/MapManager/Manage/{scenario.GameServerId}").AbsoluteUri);
+        await Assertions.Expect(browser.Page.Locator("#rotationHealthStatus")).ToContainTextAsync("Assignments or playlists changed");
+        await browser.Page.Locator("#assignments-tab-btn").ClickAsync();
+        await Assertions.Expect(browser.Page.Locator("#assignments-tab")).ToContainTextAsync("Configuration evidence unavailable");
+        await Assertions.Expect(browser.Page.Locator("#assignments-tab")).Not.ToContainTextAsync("Map files verified");
+        await Assertions.Expect(browser.Page.Locator("#assignments-tab")).Not.ToContainTextAsync("Target config matches");
+        browser.AssertNoBrowserErrors();
     }
 
     [Fact]
@@ -139,7 +164,7 @@ public sealed class MapManagerBrowserTests
         browser.AssertNoBrowserErrors();
     }
 
-    private static MapControlScenario AssignedScenario(bool unavailableEvidence)
+    private static MapControlScenario AssignedScenario(bool unavailableEvidence, int mapCount = 2)
     {
         var scenario = new MapControlScenario();
         var mapId = Guid.NewGuid();
@@ -168,11 +193,8 @@ public sealed class MapManagerBrowserTests
                 GameType = GameType.CallOfDuty4,
                 GameMode = "dm",
                 Version = 1,
-                MapRotationMaps = new[]
-                {
-                    new { MapId = mapId, MapName = "mp_repeat", GameMode = "war", SortOrder = 0 },
-                    new { MapId = mapId, MapName = "mp_repeat", GameMode = "dm", SortOrder = 1 }
-                }
+                MapRotationMaps = Enumerable.Range(0, mapCount).Select(index =>
+                    new { MapId = mapId, MapName = "mp_repeat", GameMode = index % 2 == 0 ? "war" : "dm", SortOrder = index }).ToArray()
             }))!;
             scenario.RepositoryClient.Setup(x => x.MapRotations.V1.GetMapRotation(assignment.MapRotationId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new ApiResult<MapRotationDto>(HttpStatusCode.OK, new ApiResponse<MapRotationDto>(rotation)));
@@ -202,7 +224,8 @@ public sealed class MapManagerBrowserTests
         scenario.ServersClient.Setup(x => x.Config.V1.GetConfigFile(scenario.GameServerId, "rotations.cfg", It.IsAny<CancellationToken>()))
             .ReturnsAsync(unavailableEvidence ? new ApiResult<ConfigFileContentDto>(HttpStatusCode.BadGateway)
                 : new ApiResult<ConfigFileContentDto>(HttpStatusCode.OK, new ApiResponse<ConfigFileContentDto>(
-                    new ConfigFileContentDto("rotations.cfg", "set scr_small_rotation \"gametype war map mp_repeat gametype dm map mp_repeat\""))));
+                    new ConfigFileContentDto("rotations.cfg", "set scr_small_rotation \"" +
+                        string.Join(" ", Enumerable.Range(0, mapCount).Select(index => $"gametype {(index % 2 == 0 ? "war" : "dm")} map mp_repeat")) + "\""))));
         return scenario;
     }
 

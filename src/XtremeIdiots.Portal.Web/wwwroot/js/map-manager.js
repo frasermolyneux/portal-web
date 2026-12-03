@@ -58,7 +58,8 @@ $(document).ready(function () {
 });
 
 function loadRotationHealth() {
-    const url = document.getElementById('mapManager')?.dataset.healthUrl;
+    const manager = document.getElementById('mapManager');
+    const url = manager?.dataset.healthUrl;
     if (!url) return;
     fetch(url, { cache: 'no-store' })
         .then(response => {
@@ -66,13 +67,22 @@ function loadRotationHealth() {
             return response.json();
         })
         .then(result => {
+            if (result.snapshot !== manager.dataset.healthSnapshot) {
+                $('#rotationHealthStatus').removeClass('text-muted').addClass('text-warning')
+                    .text('Assignments or playlists changed since this page loaded. Health remains unknown; reload the page to check the current targets.');
+                return;
+            }
             const files = new Map(Object.entries(result.mapFiles).map(([name, verified]) => [name.toLowerCase(), verified]));
-            $('[data-map-file-status]').each(function () {
-                if (this.dataset.builtIn === 'true') return;
-                const verified = files.get(this.dataset.mapFileStatus.toLowerCase());
-                $(this).empty().append($('<span>', {
-                    class: 'badge ' + (verified === true ? 'bg-success' : verified === false ? 'bg-warning text-dark' : 'bg-secondary')
-                }).text(verified === true ? 'Files verified' : verified === false ? 'Files not verified' : 'File evidence unavailable'));
+            $('.map-rotation-table.dataTable').each(function () {
+                const table = $(this).DataTable();
+                $(table.cells(null, 4).nodes()).each(function () {
+                    if (this.dataset.builtIn === 'true') return;
+                    const verified = files.get(this.dataset.mapFileStatus.toLowerCase());
+                    $(this).empty().append($('<span>', {
+                        class: 'badge ' + (verified === true ? 'bg-success' : verified === false ? 'bg-warning text-dark' : 'bg-secondary')
+                    }).text(verified === true ? 'Files verified' : verified === false ? 'Files not verified' : 'File evidence unavailable'));
+                });
+                table.rows().invalidate('dom').draw(false);
             });
             $('[data-map-file-group]').each(function () {
                 const names = JSON.parse(this.dataset.mapFileGroup);
@@ -91,9 +101,6 @@ function loadRotationHealth() {
                 $(this).toggleClass('text-success', evidence?.configurationMatches === true)
                     .toggleClass('text-warning', evidence?.configurationMatches !== true)
                     .text(evidence?.configurationEvidence || 'Configuration evidence unavailable');
-            });
-            $('.map-rotation-table.dataTable').each(function () {
-                $(this).DataTable().rows().invalidate('dom').draw(false);
             });
             $('#rotationHealthStatus').text(result.assignmentsAvailable
                 ? 'Health checks finished. Unavailable evidence remains unknown; configuration matches do not prove the live playlist.'

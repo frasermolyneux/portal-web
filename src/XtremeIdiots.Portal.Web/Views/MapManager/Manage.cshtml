@@ -9,6 +9,7 @@
 }
 
 <div class="wrapper wrapper-content animated fadeInRight" id="mapManager"
+     data-health-snapshot="@Model.RotationData.HealthSnapshot"
      data-health-url="@Url.Action("GetRotationHealth", "MapManager", new { id = Model.GameServer.GameServerId })">
 
     <input type="hidden" id="pushMapGameType" value="@Model.GameServer.GameType" />

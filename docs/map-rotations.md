@@ -39,6 +39,8 @@ The **Map Rotations** tab separates map/file evidence from target configuration.
 File/configuration health loads once in a separate authorized request after the
 page renders, so slow host verification does not block navigation. Evidence stays
 unavailable until returned; a failed check never implies healthy files or config.
+Results are applied only to the same target paths, variables and ordered playlists;
+if these change while loading, reload the page rather than displaying stale matches.
 Read-only file verification checks required redirect files and sizes, not just
 whether a map directory exists. A config match compares the uncommented target
 variable's ordered maps and modes (including standard-variable continuations) with

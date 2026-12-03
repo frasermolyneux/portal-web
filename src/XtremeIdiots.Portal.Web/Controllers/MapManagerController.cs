@@ -99,6 +99,7 @@ public class MapManagerController(
             await rotationService.CheckHealthAsync(id, gameServerData!.GameType, rotations, cancellationToken).ConfigureAwait(false);
             return Json(new
             {
+                snapshot = rotations.HealthSnapshot,
                 assignmentsAvailable = rotations.MembershipsAvailable,
                 mapFiles = rotations.VerifiedMapFiles,
                 assignments = rotations.Assignments.Select(item => new

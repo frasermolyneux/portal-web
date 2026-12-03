@@ -123,7 +123,7 @@ public sealed class MapManagerAccessTests : IAsyncLifetime
         {
             Assert.True(response.Headers.CacheControl?.NoStore);
             var json = Newtonsoft.Json.Linq.JObject.Parse(await response.Content.ReadAsStringAsync());
-            Assert.Equal(["assignments", "assignmentsAvailable", "mapFiles"], json.Properties().Select(item => item.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(["assignments", "assignmentsAvailable", "mapFiles", "snapshot"], json.Properties().Select(item => item.Name).Order(StringComparer.Ordinal));
         }
     }
 
