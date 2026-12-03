@@ -22,6 +22,7 @@ public sealed class ForumServersController(
     public async Task<IActionResult> Get(CancellationToken cancellationToken)
     {
         const int pageSize = 200;
+        const int maxServers = 1000;
         var servers = new List<GameServerDto>();
         var statusTask = repository.LiveStatus.V1.GetAllGameServerLiveStatuses(cancellationToken);
         int? total = null;
@@ -30,7 +31,7 @@ public sealed class ForumServersController(
             var response = await repository.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
                 servers.Count, pageSize, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccess || response.Result?.Data?.Items is not { } items ||
-                response.Result.Pagination?.FilteredCount is not { } count || count < 0 ||
+                response.Result.Pagination?.FilteredCount is not { } count || count < 0 || count > maxServers ||
                 (total.HasValue && total != count))
             {
                 await statusTask.ConfigureAwait(false);

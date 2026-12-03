@@ -22,6 +22,7 @@ paths:
                 properties:
                   servers:
                     type: array
+                    maxItems: 1000
                     items:
                       type: object
                       required: [gameServerId, title, gameType, hostname, queryPort, isOnline, currentPlayers, maxPlayers, currentMap, mod, lastUpdated]

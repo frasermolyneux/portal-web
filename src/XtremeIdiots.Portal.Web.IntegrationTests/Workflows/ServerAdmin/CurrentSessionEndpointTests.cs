@@ -72,6 +72,7 @@ public sealed class CurrentSessionEndpointTests
             Assert.True(response.Headers.CacheControl?.NoStore);
             Assert.Equal("https://test.xtremeidiots.com", Assert.Single(response.Headers.GetValues("Access-Control-Allow-Origin")));
         }
+
         var body = await response.Content.ReadAsStringAsync();
         var result = Assert.IsType<JObject>(Assert.Single((JArray)JObject.Parse(body)["data"]!));
         Assert.Equal(expected, result.Value<long?>("currentSessionObservedSeconds"));

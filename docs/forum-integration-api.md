@@ -33,6 +33,8 @@ list. Each item has `gameServerId`, plain-text `title`, `gameType`, `hostname`,
 `lastUpdated`. Live fields are null when there is no status; a status is a
 snapshot and `lastUpdated` does not guarantee freshness. A required dependency
 failure returns 503.
+The endpoint also returns 503 rather than a partial list if more than 1,000
+public servers are configured.
 
 `GET /api/integration/v1/servers/{id}/players` is anonymous and no-store. Its
 `data` array has `num`, `name`, `score`, `ping`, `countryCode`, `countryName`,

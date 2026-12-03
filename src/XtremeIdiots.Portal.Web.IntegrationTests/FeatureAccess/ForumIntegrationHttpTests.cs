@@ -107,6 +107,24 @@ public sealed class ForumIntegrationHttpTests
     }
 
     [Fact]
+    public async Task PublicServers_RejectsExcessiveServerCountWithoutReturningPartialList()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(Array.Empty<GameServerLiveStatusDto>()));
+        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+                0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([]))
+                { Pagination = new ApiPagination(1001, 1001, 0, 200) }));
+        using var response = await host.Client.GetAsync("/api/integration/v1/servers");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        repository.Verify(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+            It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task PublicServerHistory_ReturnsOrderedSamplesAndRejectsPrivateServer()
     {
         await using var host = await PortalWebTestHost.CreateAsync();
@@ -262,6 +280,7 @@ public sealed class ForumIntegrationHttpTests
             using var badRequest = await host.Client.SendAsync(invalid);
             Assert.Equal(HttpStatusCode.BadRequest, badRequest.StatusCode);
         }
+
         using var request = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/playtime-leaderboard");
         request.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
         using var response = await host.Client.SendAsync(request);

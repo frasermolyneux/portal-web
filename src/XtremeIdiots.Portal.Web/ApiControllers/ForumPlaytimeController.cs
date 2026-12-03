@@ -79,6 +79,7 @@ public sealed class ForumPlaytimeController(
                 allowed = (await authorization.AuthorizeAsync(User, entry.GameType, AuthPolicies.Players_Read).ConfigureAwait(false)).Succeeded;
                 allowedGames.Add(entry.GameType, allowed);
             }
+
             if (allowed)
                 entries.Add(new LeaderboardEntry(index + 1, entry.PlayerId, entry.Username, entry.GameType.ToString(),
                     entry.MeasuredSeconds, entry.UnclassifiedPlayerSeconds, entry.HumanOnlyCoverage));
