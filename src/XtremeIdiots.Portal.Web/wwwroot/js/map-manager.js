@@ -54,13 +54,28 @@ $(document).ready(function () {
 
     // Push Map to Remote - Map Search
     initPushMapSearch();
-    loadRotationHealth();
+    $('#checkRotationHealth').on('click', loadRotationHealth);
 });
 
 function loadRotationHealth() {
     const manager = document.getElementById('mapManager');
     const url = manager?.dataset.healthUrl;
-    if (!url) return;
+    const button = document.getElementById('checkRotationHealth');
+    if (!url || !button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Checking files and configuration...';
+    $('#rotationHealthStatus').removeClass('text-warning').addClass('text-muted')
+        .text('Checking files and configuration. This can take some time; you can use the page while checks run.');
+    $('.map-rotation-table.dataTable').each(function () {
+        const table = $(this).DataTable();
+        $(table.cells(null, 4).nodes()).each(function () {
+            if (this.dataset.builtIn !== 'true')
+                $(this).empty().append($('<span>', { class: 'badge bg-secondary' }).text('Checking files...'));
+        });
+        table.rows().invalidate('dom').draw(false);
+    });
+    $('[data-map-file-group]').empty().append($('<div>', { class: 'text-muted' }).text('Checking files...'));
+    $('[data-config-evidence]').removeClass('text-success text-warning').addClass('text-muted').text('Checking configuration...');
     fetch(url, { cache: 'no-store' })
         .then(response => {
             if (!response.ok) throw new Error('Health request failed: ' + response.status);
@@ -68,9 +83,7 @@ function loadRotationHealth() {
         })
         .then(result => {
             if (result.snapshot !== manager.dataset.healthSnapshot) {
-                $('#rotationHealthStatus').removeClass('text-muted').addClass('text-warning')
-                    .text('Assignments or playlists changed since this page loaded. Health remains unknown; reload the page to check the current targets.');
-                return;
+                throw new Error('Assignments or playlists changed since this page loaded. Health remains unknown; reload the page to check the current targets.');
             }
             const files = new Map(Object.entries(result.mapFiles).map(([name, verified]) => [name.toLowerCase(), verified]));
             $('.map-rotation-table.dataTable').each(function () {
@@ -98,7 +111,7 @@ function loadRotationHealth() {
             const assignments = new Map(result.assignments.map(item => [item.mapRotationServerAssignmentId, item]));
             $('[data-config-evidence]').each(function () {
                 const evidence = assignments.get(this.dataset.configEvidence);
-                $(this).toggleClass('text-success', evidence?.configurationMatches === true)
+                $(this).removeClass('text-muted').toggleClass('text-success', evidence?.configurationMatches === true)
                     .toggleClass('text-warning', evidence?.configurationMatches !== true)
                     .text(evidence?.configurationEvidence || 'Configuration evidence unavailable');
             });
@@ -108,8 +121,23 @@ function loadRotationHealth() {
         })
         .catch(error => {
             console.warn('Map rotation health unavailable', error);
+            $('.map-rotation-table.dataTable').each(function () {
+                const table = $(this).DataTable();
+                $(table.cells(null, 4).nodes()).each(function () {
+                    if (this.dataset.builtIn !== 'true')
+                        $(this).empty().append($('<span>', { class: 'badge bg-secondary' }).text('File evidence unavailable'));
+                });
+                table.rows().invalidate('dom').draw(false);
+            });
+            $('[data-map-file-group]').empty().append($('<div>', { class: 'text-warning' }).text('File evidence unavailable'));
+            $('[data-config-evidence]').removeClass('text-muted text-success').addClass('text-warning').text('Configuration evidence unavailable');
             $('#rotationHealthStatus').removeClass('text-muted').addClass('text-warning')
-                .text('File and configuration evidence could not be loaded. Health remains unknown; reload the page to retry.');
+                .text(error.message.startsWith('Assignments or playlists changed') ? error.message
+                    : 'File and configuration evidence could not be loaded. Health remains unknown; use Recheck files and configuration to retry.');
+        })
+        .finally(() => {
+            button.disabled = false;
+            button.textContent = 'Recheck files and configuration';
         });
 }
 
