@@ -18,6 +18,69 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.ServerAdmin;
 [Trait("Category", "Browser")]
 public sealed class OverviewPanelTests
 {
+    [Theory]
+    [InlineData("data")]
+    [InlineData("empty")]
+    [InlineData("missing")]
+    [InlineData("error")]
+    public async Task PublicServerActivityIsAnOverviewGraphWithHonestFallbacks(string result)
+    {
+        var scenario = new MapControlScenario();
+        var server = JObject.FromObject(scenario.GameServer);
+        server[nameof(GameServerDto.ServerListEnabled)] = true;
+        scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServer(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(server.ToObject<GameServerDto>())));
+        scenario.RepositoryClient.Setup(r => r.LiveStatus.V1.GetGameServerLiveStatus(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerLiveStatusDto>(HttpStatusCode.NotFound));
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
+        await browser.Page.RouteAsync("**/Servers/GetOverviewStatistics/*", route =>
+            route.FulfillAsync(new() { ContentType = "text/html", Body = "<p>No statistics</p>" }));
+        await browser.Page.RouteAsync("**/Servers/GetPublicMapRotation/*", route =>
+            route.FulfillAsync(new() { ContentType = "application/json", Body = /*lang=json,strict*/ """{"success":false,"maps":[]}""" }));
+        await browser.Page.RouteAsync("**/api/Analytics/server/timeseries**", route =>
+            route.FulfillAsync(new()
+            {
+                Status = result == "error" ? 503 : 200,
+                ContentType = "application/json",
+                Body = result == "data"
+                    ? /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[{"bucketStartUtc":"2026-11-01T00:00:00Z","bucketEndUtc":"2026-11-02T00:00:00Z","recordedPlayers":7,"sessionStarts":4,"observedSeconds":9000}]}"""
+                    : result == "missing"
+                        ? /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown"}"""
+                        : /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[]}"""
+            }));
+
+        var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/Servers/Details/{scenario.GameServerId}").AbsoluteUri);
+        Assert.True(response?.Ok);
+        var panel = browser.Page.Locator("#overview #analytics-embed-server");
+        await Assertions.Expect(panel).ToBeVisibleAsync();
+        Assert.True(await panel.EvaluateAsync<bool>("el => el.closest('#overview').lastElementChild.contains(el)"));
+        await Assertions.Expect(panel.Locator("h5")).ToHaveTextAsync("Player Activity");
+        await Assertions.Expect(panel.Locator("table, #analytics-embed-server-summary")).ToHaveCountAsync(0);
+        await Assertions.Expect(browser.Page.Locator("#serverInfoTabs [role=tab]")).ToHaveCountAsync(3);
+
+        if (result == "data")
+        {
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-trend")).ToHaveAttributeAsync(
+                "aria-label", "Active players per day (UTC). 2026-11-01: 7");
+            Assert.Equal(7, await browser.Page.EvaluateAsync<int>("Chart.getChart('analytics-embed-server-trend').data.datasets[0].data[0]"));
+            Assert.Equal("Active players", await browser.Page.EvaluateAsync<string>("Chart.getChart('analytics-embed-server-trend').data.datasets[0].label"));
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToBeEmptyAsync();
+        }
+        else
+        {
+            var fallback = panel.Locator("#analytics-embed-server-trend-fallback");
+            await Assertions.Expect(fallback).ToContainTextAsync(result == "empty"
+                ? "No activity data available."
+                : "Player activity is unavailable.");
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToBeEmptyAsync();
+        }
+
+        await browser.Page.Locator("#maps-tab").ClickAsync();
+        await Assertions.Expect(panel).ToBeHiddenAsync();
+        await browser.Page.Locator("#overview-tab").ClickAsync();
+        await Assertions.Expect(panel).ToBeVisibleAsync();
+    }
+
     [Fact]
     public async Task ServerAnalyticsRendersRecordedPlayersAndTimeWithoutLegacyPresenceOrInferredActions()
     {
@@ -86,6 +149,7 @@ public sealed class OverviewPanelTests
             route.FulfillAsync(new() { ContentType = "application/json", Body = /*lang=json,strict*/ """{"success":false,"maps":[]}""" }));
         var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/Servers/Details/{scenario.GameServerId}").AbsoluteUri);
         Assert.True(response?.Ok);
+        await Assertions.Expect(browser.Page.Locator("#analytics-embed-server")).ToHaveCountAsync(0);
 
         var row = browser.Page.Locator("#si-playersTable tbody tr");
         await Assertions.Expect(row).ToContainTextAsync("Public player");

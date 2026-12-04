@@ -1297,7 +1297,52 @@ public sealed class ForumIntegrationHttpTests
         var item = body.GetProperty("items")[0];
         Assert.Equal(id, item.GetProperty("id").GetGuid());
         Assert.Equal("mp_test", item.GetProperty("name").GetString());
-        Assert.Equal(4, item.EnumerateObject().Count());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("downloadUrl").ValueKind);
+        Assert.Equal(5, item.EnumerateObject().Count());
+    }
+
+    [Fact]
+    public async Task Maps_DownloadLinksRequireEligibleRecordedFilesForThePortalDestination()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var records = new[]
+        {
+            new { Key = "cod4", Game = GameType.CallOfDuty4, Name = "mp_a & b", File = "map.ff", Url = "https://redirect.xtremeidiots.net/redirect/cod4/usermaps/mp_a%20%26%20b/map.ff" },
+            new { Key = "cod4x", Game = GameType.CallOfDuty4x, Name = "mp_custom", File = "map.ff", Url = "https://redirect.xtremeidiots.net/redirect/cod4/usermaps/mp_custom/map.ff" },
+            new { Key = "cod5", Game = GameType.CallOfDuty5, Name = "mp_custom", File = "map.ff", Url = "https://redirect.xtremeidiots.net/redirect/cod5/usermaps/mp_custom/map.ff" },
+            new { Key = "cod2", Game = GameType.CallOfDuty2, Name = "custom", File = "my_custom.iwd", Url = "https://redirect.xtremeidiots.net/redirect/cod2/main/my_custom.iwd" },
+            new { Key = "cod2-unmatched", Game = GameType.CallOfDuty2, Name = "custom", File = "0.iwd", Url = "https://redirect.xtremeidiots.net/redirect/cod2/main/0.iwd" },
+            new { Key = "cod2-wrong-folder", Game = GameType.CallOfDuty2, Name = "custom", File = "custom.iwd", Url = "https://redirect.xtremeidiots.net/redirect/cod2/other/custom.iwd" },
+            new { Key = "stock", Game = GameType.CallOfDuty4, Name = "mp_bog", File = "map.ff", Url = "https://redirect.xtremeidiots.net/redirect/cod4/usermaps/mp_bog/map.ff" },
+            new { Key = "external", Game = GameType.CallOfDuty4, Name = "mp_other", File = "map.ff", Url = "https://example.test/redirect/cod4/usermaps/mp_other/map.ff" },
+            new { Key = "wrong-folder", Game = GameType.CallOfDuty4, Name = "mp_other", File = "map.ff", Url = "https://redirect.xtremeidiots.net/redirect/cod4/usermaps/mp_different/map.ff" },
+            new { Key = "unsafe", Game = GameType.CallOfDuty4, Name = "mp_other", File = "map.ff", Url = "javascript:alert(1)" },
+            new { Key = "unnamed", Game = GameType.CallOfDuty4, Name = "mp_other", File = "", Url = "https://redirect.xtremeidiots.net/redirect/cod4/usermaps/mp_other/map.ff" },
+            new { Key = "unsupported", Game = GameType.Unknown, Name = "mp_other", File = "map.ff", Url = "https://redirect.xtremeidiots.net/redirect/cod4/usermaps/mp_other/map.ff" }
+        };
+        var maps = records.Select(record => Fixture<MapDto>(new
+        {
+            MapId = Guid.NewGuid(),
+            GameType = record.Game,
+            MapName = record.Name,
+            MapFiles = new[] { new { FileName = record.File, record.Url } }
+        })).ToArray();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        repository.Setup(r => r.Maps.V1.GetMaps(null, null, null, null, 0, 25, MapsOrder.MapNameAsc, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(maps));
+
+        using var response = await host.Client.GetAsync("/api/integration/v1/maps");
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var items = body.GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(records.Length, items.Length);
+        Assert.Equal("/MapDownloads?game=cod4&map=mp_a%20%26%20b", items[0].GetProperty("downloadUrl").GetString());
+        Assert.Equal("/MapDownloads?game=cod4&map=mp_custom", items[1].GetProperty("downloadUrl").GetString());
+        Assert.Equal("/MapDownloads?game=cod5&map=mp_custom", items[2].GetProperty("downloadUrl").GetString());
+        Assert.Equal("/MapDownloads?game=cod2&map=custom", items[3].GetProperty("downloadUrl").GetString());
+        foreach (var item in items.Skip(4))
+            Assert.Equal(JsonValueKind.Null, item.GetProperty("downloadUrl").ValueKind);
+        repository.Verify(r => r.Maps.V1.GetMaps(null, null, null, null, 0, 25, MapsOrder.MapNameAsc, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]

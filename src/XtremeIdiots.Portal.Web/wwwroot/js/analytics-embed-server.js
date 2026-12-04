@@ -21,22 +21,33 @@
             compareMode: 'None', alignMode: 'None', timezone: tz, normalize: false
         }));
         document.getElementById('analytics-embed-server-coverage').textContent =
-            'Recorded activity coverage: ' + (ts.recordedActivityCoverage === 'unknown' ? 'unknown' : 'not established') + '.';
+            mode === 'light' ? '' :
+                'Recorded activity coverage: ' + (ts.recordedActivityCoverage === 'unknown' ? 'unknown' : 'not established') + '.';
         const points = ts.recordedActivity;
         if (!Array.isArray(points) || !points.length) {
-            A.showFallback('analytics-embed-server-trend-fallback', Array.isArray(points)
+            A.showFallback('analytics-embed-server-trend-fallback', mode === 'light'
+                ? (Array.isArray(points) ? 'No activity data available.' : 'Player activity is unavailable.')
+                : Array.isArray(points)
                 ? 'No recorded session activity returned. Coverage is not known.'
                 : 'Recorded session activity is unavailable from this API version.');
             return;
         }
         if (points.some(function (p) { return !Number.isFinite(p.observedSeconds) || p.observedSeconds < 0; })) {
-            A.showFallback('analytics-embed-server-trend-fallback', 'Observed session duration is unavailable from this API version.');
+            A.showFallback('analytics-embed-server-trend-fallback', mode === 'light'
+                ? 'Player activity is unavailable.' : 'Observed session duration is unavailable from this API version.');
             return;
+        }
+        if (mode === 'light') {
+            document.getElementById('analytics-embed-server-trend').setAttribute('aria-label',
+                'Active players per day (UTC). ' + points.map(function (p) {
+                    return (typeof p.bucketStartUtc === 'string' ? p.bucketStartUtc.slice(0, 10) : 'unknown date') + ': ' +
+                        (Number.isFinite(p.recordedPlayers) ? p.recordedPlayers : 'unknown');
+                }).join('; '));
         }
         trendChart = A.renderComparisonChart({
             canvasId: 'analytics-embed-server-trend', fallbackId: 'analytics-embed-server-trend-fallback',
             timeseries: { bucket: ts.bucket, labels: points.map(function (p) { return p.bucketStartUtc; }),
-                series: [{ label: 'Recorded players with sessions starting or overlapping day (UTC)', role: 'current',
+                series: [{ label: mode === 'light' ? 'Active players' : 'Recorded players with sessions starting or overlapping day (UTC)', role: 'current',
                     values: points.map(function (p) { return { bucketStartUtc: p.bucketStartUtc, value: p.recordedPlayers }; }) }] },
             timezone: tz, index100: false, chart: trendChart
         });
@@ -71,7 +82,13 @@
     }
 
     function run() {
-        loadTrend().catch(function (e) { A.showFallback('analytics-embed-server-trend-fallback', String(e)); });
+        loadTrend().catch(function (e) {
+            if (mode === 'light') {
+                console.error('Failed to load player activity.', e);
+                document.getElementById('analytics-embed-server-coverage').textContent = '';
+            }
+            A.showFallback('analytics-embed-server-trend-fallback', mode === 'light' ? 'Player activity is unavailable.' : String(e));
+        });
         if (mode === 'full') {
             const details = document.getElementById('analytics-embed-server-details');
             if (details) {
@@ -86,7 +103,7 @@
     }
 
     // When embedded inside an inactive tab the chart container has no size at load time, so defer
-    // loading until the tab is first shown. Outside a tab (e.g. the server info page) load immediately.
+    // loading until the tab is first shown. An active tab loads immediately.
     const tabPane = host.closest('.tab-pane');
     if (tabPane && !tabPane.classList.contains('active')) {
         const trigger = document.querySelector('[data-bs-toggle="tab"][data-bs-target="#' + tabPane.id + '"]');

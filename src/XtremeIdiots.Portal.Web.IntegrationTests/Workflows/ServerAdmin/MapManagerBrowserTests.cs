@@ -84,6 +84,12 @@ public sealed class MapManagerBrowserTests
             Assert.True(response?.Ok);
             await Assertions.Expect(browser.Page.Locator(".active-rotation")).ToHaveCountAsync(2);
             await Assertions.Expect(browser.Page.Locator("#rotationHealthStatus")).ToContainTextAsync("not checked");
+            await Assertions.Expect(browser.Page.Locator("#checkRotationHealth")).ToBeInViewportAsync();
+            var checkBounds = await browser.Page.Locator("#checkRotationHealth").BoundingBoxAsync();
+            var tabsBounds = await browser.Page.Locator("#mapManagerTabs").BoundingBoxAsync();
+            Assert.NotNull(checkBounds);
+            Assert.NotNull(tabsBounds);
+            Assert.True(checkBounds.Y + checkBounds.Height <= tabsBounds.Y);
             await browser.Page.Locator("#remote-tab-btn").ClickAsync();
             await Assertions.Expect(browser.Page.Locator("#remoteMapsTable")).ToContainTextAsync("Small playlist");
             await browser.Page.Locator("#assignments-tab-btn").ClickAsync();

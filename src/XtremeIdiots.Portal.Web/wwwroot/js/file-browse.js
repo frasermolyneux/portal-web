@@ -16,6 +16,8 @@
     var _currentPath = '/';
     var _selectedPath = null;
     var _modal = null;
+    var _opening = false;
+    var _closeAfterOpen = false;
 
     function openBrowser(gameServerId, targetInputId, purpose, fileFilterOrOptions) {
         var options = normalizeOptions(fileFilterOrOptions);
@@ -29,7 +31,19 @@
         _selectedPath = null;
 
         if (!_modal) {
-            _modal = new bootstrap.Modal(document.getElementById('fileBrowseModal'));
+            var element = document.getElementById('fileBrowseModal');
+            _modal = new bootstrap.Modal(element);
+            element.addEventListener('show.bs.modal', function () {
+                _opening = true;
+                _closeAfterOpen = false;
+            });
+            element.addEventListener('shown.bs.modal', function () {
+                _opening = false;
+                if (_closeAfterOpen) {
+                    _closeAfterOpen = false;
+                    _modal.hide();
+                }
+            });
         }
 
         var modalElement = document.getElementById('fileBrowseModal');
@@ -279,7 +293,10 @@
                     var input = document.getElementById(_targetInputId);
                     if (input) input.value = _selectedPath;
                 }
-                if (_modal) _modal.hide();
+                if (_modal) {
+                    if (_opening) _closeAfterOpen = true;
+                    else _modal.hide();
+                }
             });
         }
     });
