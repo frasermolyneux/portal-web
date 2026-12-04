@@ -33,6 +33,13 @@
             A.showFallback('analytics-embed-server-trend-fallback', 'Observed session duration is unavailable from this API version.');
             return;
         }
+        if (mode === 'light') {
+            document.getElementById('analytics-embed-server-trend').setAttribute('aria-label',
+                'Recorded players per day (UTC). ' + points.map(function (p) {
+                    return (typeof p.bucketStartUtc === 'string' ? p.bucketStartUtc.slice(0, 10) : 'unknown date') + ': ' +
+                        (Number.isFinite(p.recordedPlayers) ? p.recordedPlayers : 'unknown');
+                }).join('; '));
+        }
         trendChart = A.renderComparisonChart({
             canvasId: 'analytics-embed-server-trend', fallbackId: 'analytics-embed-server-trend-fallback',
             timeseries: { bucket: ts.bucket, labels: points.map(function (p) { return p.bucketStartUtc; }),
@@ -86,7 +93,7 @@
     }
 
     // When embedded inside an inactive tab the chart container has no size at load time, so defer
-    // loading until the tab is first shown. Outside a tab (e.g. the server info page) load immediately.
+    // loading until the tab is first shown. An active tab loads immediately.
     const tabPane = host.closest('.tab-pane');
     if (tabPane && !tabPane.classList.contains('active')) {
         const trigger = document.querySelector('[data-bs-toggle="tab"][data-bs-target="#' + tabPane.id + '"]');
