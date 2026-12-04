@@ -35,15 +35,15 @@ public sealed class OverviewPanelTests
         await browser.Page.RouteAsync("**/Servers/GetOverviewStatistics/*", route =>
             route.FulfillAsync(new() { ContentType = "text/html", Body = "<p>No statistics</p>" }));
         await browser.Page.RouteAsync("**/Servers/GetPublicMapRotation/*", route =>
-            route.FulfillAsync(new() { ContentType = "application/json", Body = """{"success":false,"maps":[]}""" }));
+            route.FulfillAsync(new() { ContentType = "application/json", Body = /*lang=json,strict*/ """{"success":false,"maps":[]}""" }));
         await browser.Page.RouteAsync("**/api/Analytics/server/timeseries**", route =>
             route.FulfillAsync(new()
             {
                 Status = result == "error" ? 503 : 200,
                 ContentType = "application/json",
                 Body = result == "data"
-                    ? """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[{"bucketStartUtc":"2026-11-01T00:00:00Z","bucketEndUtc":"2026-11-02T00:00:00Z","recordedPlayers":7,"sessionStarts":4,"observedSeconds":9000}]}"""
-                    : """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[]}"""
+                    ? /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[{"bucketStartUtc":"2026-11-01T00:00:00Z","bucketEndUtc":"2026-11-02T00:00:00Z","recordedPlayers":7,"sessionStarts":4,"observedSeconds":9000}]}"""
+                    : /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[]}"""
             }));
 
         var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/Servers/Details/{scenario.GameServerId}").AbsoluteUri);
