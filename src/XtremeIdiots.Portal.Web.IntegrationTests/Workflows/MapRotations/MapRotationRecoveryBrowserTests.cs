@@ -186,6 +186,47 @@ public sealed class MapRotationRecoveryBrowserTests
     }
 
     [Fact]
+    public async Task Import_SelectingFileWhileModalOpensClosesItAndKeepsSelection()
+    {
+        var scenario = new MapRotationImportScenario();
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.MapRotationDeployer, scenario.ConfigureServices);
+        var endpoint = $"/api/file-browse/{MapRotationAssignmentScenario.PermittedServerId}/browse";
+        await browser.Page.RouteAsync("**" + endpoint + "?**", route => route.FulfillAsync(new()
+        {
+            ContentType = "application/json",
+            Body = /*lang=json,strict*/ """
+                {"currentPath":"/","parentPath":null,"items":[
+                    {"name":"maprotation.cfg","fullPath":"/configs/maprotation.cfg","type":"File","size":100}
+                ]}
+                """
+        }));
+        await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, "/MapRotations/Import").AbsoluteUri);
+        await browser.Page.Locator("#GameType").SelectOptionAsync("CallOfDuty4x");
+        await browser.Page.GetByLabel("Read config from a game server", new() { Exact = true }).CheckAsync();
+        await browser.Page.GetByLabel("Game Server", new() { Exact = true }).SelectOptionAsync(MapRotationAssignmentScenario.PermittedServerId.ToString());
+        await browser.Page.AddStyleTagAsync(new() { Content = "#fileBrowseModal.fade .modal-dialog { transform: none !important; transition: opacity 10s linear !important; }" });
+        await browser.Page.EvaluateAsync("""
+            () => {
+                window.fileBrowserShown = false;
+                document.getElementById('fileBrowseModal').addEventListener('shown.bs.modal', () => window.fileBrowserShown = true);
+            }
+            """);
+        await browser.Page.RunAndWaitForResponseAsync(
+            () => browser.Page.GetByRole(AriaRole.Button, new() { Name = "Browse", Exact = true }).ClickAsync(),
+            response => response.Request.Method == "GET" && new Uri(response.Url).AbsolutePath == endpoint);
+        await browser.Page.Locator("#fileBrowseListingBody tr").Filter(new() { HasText = "maprotation.cfg" }).ClickAsync();
+        await browser.Page.Locator("#fileBrowseSelectBtn").ClickAsync();
+        Assert.False(await browser.Page.EvaluateAsync<bool>("() => window.fileBrowserShown"));
+        await Assertions.Expect(browser.Page.GetByLabel("Server Config File", new() { Exact = true }))
+            .ToHaveValueAsync(MapRotationImportScenario.ConfigPath);
+        await browser.Page.EvaluateAsync("() => document.querySelector('#fileBrowseModal .modal-dialog').dispatchEvent(new Event('transitionend', { bubbles: true }))");
+        await Assertions.Expect(browser.Page.Locator("#fileBrowseModal")).Not.ToBeVisibleAsync();
+        await Assertions.Expect(browser.Page.GetByLabel("Server Config File", new() { Exact = true }))
+            .ToHaveValueAsync(MapRotationImportScenario.ConfigPath);
+        browser.AssertNoBrowserErrors();
+    }
+
+    [Fact]
     public async Task Import_ServerPickerUsesScopedBrowseAndExistingPreviewWithoutExposingOtherConfig()
     {
         var scenario = new MapRotationImportScenario();
