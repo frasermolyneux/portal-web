@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using System.Net;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.AdminActions;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.ConnectedPlayers;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.GameServers;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Maps;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.SiegeMode;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.SiegeMode;
@@ -26,7 +28,7 @@ namespace XtremeIdiots.Portal.Web.ApiControllers;
 [SkipStatusCodePages]
 public sealed class ForumIntegrationController(
     MapExperienceService maps, IRepositoryApiClient repository, ILogger<ForumIntegrationController> logger,
-    IAuthorizationService authorization) : ControllerBase
+    IAuthorizationService authorization, IConfiguration configuration) : ControllerBase
 {
     [HttpGet("siege-mode")]
     [Authorize]
@@ -454,12 +456,51 @@ public sealed class ForumIntegrationController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        if (!Uri.TryCreate(configuration["MapsRedirect:BaseUrl"], UriKind.Absolute, out var redirectOrigin) ||
+            redirectOrigin.Scheme is not ("http" or "https"))
+            logger.LogWarning("Forum map download links unavailable: MapsRedirect:BaseUrl is invalid");
+
         return Ok(new MapPage(
-            [.. response.Result.Data.Items.Select(map => new MapItem(map.MapId, map.GameType.ToString(), map.MapName, map.MapImageUri))],
+            [.. response.Result.Data.Items.Select(map => new MapItem(map.MapId, map.GameType.ToString(), map.MapName, map.MapImageUri,
+                MapDownloadUrl(map, redirectOrigin)))],
             skip, take, response.Result.Pagination?.TotalCount, response.Result.Pagination?.FilteredCount));
     }
 
-    public sealed record MapItem(Guid Id, string GameType, string Name, string? ImageUrl);
+    private static string? MapDownloadUrl(MapDto map, Uri? redirectOrigin)
+    {
+        var game = map.GameType switch
+        {
+            GameType.CallOfDuty2 => "cod2",
+            GameType.CallOfDuty4 or GameType.CallOfDuty4x => "cod4",
+            GameType.CallOfDuty5 => "cod5",
+            _ => null
+        };
+        if (game is null || redirectOrigin is null || redirectOrigin.Scheme is not ("http" or "https") ||
+            string.IsNullOrWhiteSpace(map.MapName) || map.MapName is "." or ".." ||
+            map.MapName.Contains('/') || map.MapName.Contains('\\') || BuiltInMaps.IsBuiltIn(map.GameType, map.MapName))
+            return null;
+
+        var prefix = $"/redirect/{game}/usermaps/{Uri.EscapeDataString(map.MapName)}/";
+        var hasAssociation = map.MapFiles?.Any(file =>
+        {
+            if (file is null || string.IsNullOrWhiteSpace(file.FileName) ||
+                !Uri.TryCreate(file.Url, UriKind.Absolute, out var uri) ||
+                uri.Scheme != redirectOrigin.Scheme || uri.Host != redirectOrigin.Host || uri.Port != redirectOrigin.Port)
+                return false;
+            if (game != "cod2")
+                return uri.AbsolutePath.StartsWith(prefix, StringComparison.Ordinal) && uri.AbsolutePath.Length > prefix.Length;
+            var matchesSearch = file.FileName.Contains(map.MapName, StringComparison.Ordinal) ||
+                (file.FileName.All(char.IsAscii) && map.MapName.All(char.IsAscii) &&
+                    file.FileName.Contains(map.MapName, StringComparison.OrdinalIgnoreCase));
+            return matchesSearch &&
+                uri.AbsolutePath == $"/redirect/cod2/main/{Uri.EscapeDataString(file.FileName)}";
+        }) == true;
+        return hasAssociation
+            ? QueryHelpers.AddQueryString("/MapDownloads", new Dictionary<string, string?> { ["game"] = game, ["map"] = map.MapName })
+            : null;
+    }
+
+    public sealed record MapItem(Guid Id, string GameType, string Name, string? ImageUrl, string? DownloadUrl);
     public sealed record MapPage(IReadOnlyList<MapItem> Items, int Skip, int Take, int? TotalCount, int? FilteredCount);
 
     [HttpGet("server-admin")]
