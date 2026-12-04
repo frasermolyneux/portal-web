@@ -21,6 +21,7 @@ public sealed class OverviewPanelTests
     [Theory]
     [InlineData("data")]
     [InlineData("empty")]
+    [InlineData("missing")]
     [InlineData("error")]
     public async Task PublicServerActivityIsAnOverviewGraphWithHonestFallbacks(string result)
     {
@@ -43,7 +44,9 @@ public sealed class OverviewPanelTests
                 ContentType = "application/json",
                 Body = result == "data"
                     ? /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[{"bucketStartUtc":"2026-11-01T00:00:00Z","bucketEndUtc":"2026-11-02T00:00:00Z","recordedPlayers":7,"sessionStarts":4,"observedSeconds":9000}]}"""
-                    : /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[]}"""
+                    : result == "missing"
+                        ? /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown"}"""
+                        : /*lang=json,strict*/ """{"bucket":"OneDay","recordedActivityCoverage":"unknown","recordedActivity":[]}"""
             }));
 
         var response = await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/Servers/Details/{scenario.GameServerId}").AbsoluteUri);
@@ -58,16 +61,19 @@ public sealed class OverviewPanelTests
         if (result == "data")
         {
             await Assertions.Expect(panel.Locator("#analytics-embed-server-trend")).ToHaveAttributeAsync(
-                "aria-label", "Recorded players per day (UTC). 2026-11-01: 7");
+                "aria-label", "Active players per day (UTC). 2026-11-01: 7");
             Assert.Equal(7, await browser.Page.EvaluateAsync<int>("Chart.getChart('analytics-embed-server-trend').data.datasets[0].data[0]"));
-            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToHaveTextAsync("Recorded activity coverage: unknown.");
+            Assert.Equal("Active players", await browser.Page.EvaluateAsync<string>("Chart.getChart('analytics-embed-server-trend').data.datasets[0].label"));
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToHaveTextAsync("Counts may be incomplete.");
         }
         else
         {
             var fallback = panel.Locator("#analytics-embed-server-trend-fallback");
             await Assertions.Expect(fallback).ToContainTextAsync(result == "empty"
-                ? "No recorded session activity returned. Coverage is not known."
-                : "Request failed (503)");
+                ? "No activity data available."
+                : "Player activity is unavailable.");
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToHaveTextAsync(
+                result == "error" ? "" : "Counts may be incomplete.");
         }
 
         await browser.Page.Locator("#maps-tab").ClickAsync();
