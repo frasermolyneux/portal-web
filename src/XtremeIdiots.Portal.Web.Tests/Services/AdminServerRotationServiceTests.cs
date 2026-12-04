@@ -156,6 +156,34 @@ public sealed class AdminServerRotationServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("path")]
+    [InlineData("variable")]
+    [InlineData("order")]
+    [InlineData("duplicate")]
+    [InlineData("mode")]
+    public void HealthSnapshot_DetectsTargetAndOrderedPlaylistEditsWithStableAssignmentId(string edit)
+    {
+        var assignment = Assignment("custom_playlist", ActivationState.Active);
+        var maps = new List<PublicRotationMapDto>
+        {
+            new() { MapName = "mp_first", GameMode = "war" }, new() { MapName = "mp_second", GameMode = "dm" }
+        };
+        var initial = new AdminServerRotations { Assignments = [new() { Assignment = assignment, Maps = maps.ToList() }] }.HealthSnapshot;
+        if (edit == "path")
+            assignment = assignment with { ConfigFilePath = "changed.cfg" };
+        if (edit == "variable")
+            assignment = assignment with { ConfigVariableName = "changed_playlist" };
+        if (edit == "order")
+            maps.Reverse();
+        if (edit == "duplicate")
+            maps.Add(maps[0]);
+        if (edit == "mode")
+            maps[0] = new() { MapName = maps[0].MapName, GameMode = "dm" };
+        var changed = new AdminServerRotations { Assignments = [new() { Assignment = assignment, Maps = maps }] }.HealthSnapshot;
+        Assert.NotEqual(initial, changed);
+    }
+
+    [Theory]
     [InlineData("set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"", true)]
     [InlineData("  set custom_playlist \"gametype war map mp_repeat gametype dm map mp_repeat\"", true)]
     [InlineData("set custom_playlist \"gametype war map mp_repeat\"\nset custom_playlist_1 \"gametype dm map mp_repeat\"", false)]

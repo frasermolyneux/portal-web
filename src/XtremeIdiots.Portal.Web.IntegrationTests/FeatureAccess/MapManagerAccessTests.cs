@@ -99,6 +99,43 @@ public sealed class MapManagerAccessTests : IAsyncLifetime
         servers.Verify(x => x.Maps.V1.GetLoadedServerMapsFromHost(It.IsAny<Guid>()), Times.Never());
     }
 
+    [Theory]
+    [InlineData(TestPrincipalProfiles.HeadAdminCod5, GameType.CallOfDuty5, true)]
+    [InlineData(TestPrincipalProfiles.GameAdmin, GameType.CallOfDuty4, true)]
+    [InlineData(TestPrincipalProfiles.GameAdmin, GameType.CallOfDuty5, false)]
+    [InlineData(TestPrincipalProfiles.Moderator, GameType.CallOfDuty4, false)]
+    public async Task RotationHealth_RequiresTheResolvedServersReadAccess(string profile, GameType gameType, bool allowed)
+    {
+        var server = Newtonsoft.Json.JsonConvert.DeserializeObject<GameServerDto>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(new { GameServerId = serverId, GameType = gameType, Title = "Synthetic server" }));
+        repository.Setup(x => x.GameServers.V1.GetGameServer(serverId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(server)));
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/MapManager/GetRotationHealth/{serverId}");
+        request.Headers.Add(TestAuthenticationDefaults.HeaderName, profile);
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(allowed ? HttpStatusCode.OK : HttpStatusCode.Redirect, response.StatusCode);
+        repository.Verify(x => x.MapRotations.V1.GetServerAssignments(null, serverId, null, 0, 20, It.IsAny<CancellationToken>()),
+            allowed ? Times.Once() : Times.Never());
+        servers.Verify(x => x.Maps.V1.GetLoadedServerMapsFromHost(It.IsAny<Guid>()), Times.Never);
+        if (allowed)
+        {
+            Assert.True(response.Headers.CacheControl?.NoStore);
+            var json = Newtonsoft.Json.Linq.JObject.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Equal(["assignments", "assignmentsAvailable", "mapFiles", "snapshot"], json.Properties().Select(item => item.Name).Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task RotationHealth_RequiresAuthenticationBeforeLoadingServer()
+    {
+        using var response = await host.Client.GetAsync($"/MapManager/GetRotationHealth/{serverId}");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("/Identity/Login?ReturnUrl=", response.Headers.Location?.OriginalString, StringComparison.Ordinal);
+        repository.Verify(x => x.GameServers.V1.GetGameServer(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task Manage_ObservedMapNameMatchesCatalogueMetadataIgnoringCase()
     {
@@ -255,7 +292,7 @@ public sealed class MapManagerAccessTests : IAsyncLifetime
             Assert.Contains("Server observed", html, StringComparison.Ordinal);
             Assert.Contains("war", html, StringComparison.Ordinal);
             Assert.Contains("dm", html, StringComparison.Ordinal);
-            Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(html, "mp_repeat"));
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(html, "data-map-file-status=\"mp_repeat\""));
             Assert.DoesNotContain("sv_mapRotation (from RCON)", html, StringComparison.Ordinal);
         }
         else

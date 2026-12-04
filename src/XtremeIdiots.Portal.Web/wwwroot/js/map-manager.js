@@ -54,7 +54,92 @@ $(document).ready(function () {
 
     // Push Map to Remote - Map Search
     initPushMapSearch();
+    $('#checkRotationHealth').on('click', loadRotationHealth);
 });
+
+function loadRotationHealth() {
+    const manager = document.getElementById('mapManager');
+    const url = manager?.dataset.healthUrl;
+    const button = document.getElementById('checkRotationHealth');
+    if (!url || !button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Checking files and configuration...';
+    $('#rotationHealthStatus').removeClass('text-warning').addClass('text-muted')
+        .text('Checking files and configuration. This can take some time; you can use the page while checks run.');
+    $('.map-rotation-table.dataTable').each(function () {
+        const table = $(this).DataTable();
+        $(table.cells(null, 4).nodes()).each(function () {
+            if (this.dataset.builtIn !== 'true')
+                $(this).empty().append($('<span>', { class: 'badge bg-secondary' }).text('Checking files...'));
+        });
+        table.rows().invalidate('dom').draw(false);
+    });
+    $('[data-map-file-group]').empty().append($('<div>', { class: 'text-muted' }).text('Checking files...'));
+    $('[data-config-evidence]').removeClass('text-success text-warning').addClass('text-muted').text('Checking configuration...');
+    fetch(url, { cache: 'no-store' })
+        .then(response => {
+            if (!response.ok) throw new Error('Health request failed: ' + response.status);
+            return response.json();
+        })
+        .then(result => {
+            if (result.snapshot !== manager.dataset.healthSnapshot) {
+                throw new Error('Assignments or playlists changed since this page loaded. Health remains unknown; reload the page to check the current targets.');
+            }
+            const files = new Map(Object.entries(result.mapFiles).map(([name, verified]) => [name.toLowerCase(), verified]));
+            $('.map-rotation-table.dataTable').each(function () {
+                const table = $(this).DataTable();
+                $(table.cells(null, 4).nodes()).each(function () {
+                    if (this.dataset.builtIn === 'true') return;
+                    const verified = files.get(this.dataset.mapFileStatus.toLowerCase());
+                    $(this).empty().append($('<span>', {
+                        class: 'badge ' + (verified === true ? 'bg-success' : verified === false ? 'bg-warning text-dark' : 'bg-secondary')
+                    }).text(verified === true ? 'Files verified' : verified === false ? 'Files not verified' : 'File evidence unavailable'));
+                });
+                table.rows().invalidate('dom').draw(false);
+            });
+            $('[data-map-file-group]').each(function () {
+                const names = JSON.parse(this.dataset.mapFileGroup);
+                const incomplete = names.filter(name => files.get(name.toLowerCase()) === false).length;
+                const unknown = names.some(name => !files.has(name.toLowerCase())) || this.dataset.metadataAvailable !== 'true';
+                const group = $(this).empty();
+                if (incomplete) group.append($('<div>', { class: 'text-warning' }).text(incomplete + ' map(s): files not verified'));
+                if (unknown) group.append($('<div>', { class: 'text-warning' }).text('File evidence unavailable or incomplete'));
+                else if (names.length && !incomplete) group.append($('<div>', { class: 'text-success' })
+                    .text(this.dataset.builtIn === 'true' ? 'No custom map files required' : 'Map files verified'));
+                else if (!names.length) group.append($('<div>', { class: 'text-muted' }).text('No maps to verify'));
+            });
+            const assignments = new Map(result.assignments.map(item => [item.mapRotationServerAssignmentId, item]));
+            $('[data-config-evidence]').each(function () {
+                const evidence = assignments.get(this.dataset.configEvidence);
+                $(this).removeClass('text-muted').toggleClass('text-success', evidence?.configurationMatches === true)
+                    .toggleClass('text-warning', evidence?.configurationMatches !== true)
+                    .text(evidence?.configurationEvidence || 'Configuration evidence unavailable');
+            });
+            $('#rotationHealthStatus').text(result.assignmentsAvailable
+                ? 'Health checks finished. Unavailable evidence remains unknown; configuration matches do not prove the live playlist.'
+                : 'Health checks finished with incomplete assignment data. Missing evidence remains unknown.');
+        })
+        .catch(error => {
+            console.warn('Map rotation health unavailable', error);
+            $('.map-rotation-table.dataTable').each(function () {
+                const table = $(this).DataTable();
+                $(table.cells(null, 4).nodes()).each(function () {
+                    if (this.dataset.builtIn !== 'true')
+                        $(this).empty().append($('<span>', { class: 'badge bg-secondary' }).text('File evidence unavailable'));
+                });
+                table.rows().invalidate('dom').draw(false);
+            });
+            $('[data-map-file-group]').empty().append($('<div>', { class: 'text-warning' }).text('File evidence unavailable'));
+            $('[data-config-evidence]').removeClass('text-muted text-success').addClass('text-warning').text('Configuration evidence unavailable');
+            $('#rotationHealthStatus').removeClass('text-muted').addClass('text-warning')
+                .text(error.message.startsWith('Assignments or playlists changed') ? error.message
+                    : 'File and configuration evidence could not be loaded. Health remains unknown; use Recheck files and configuration to retry.');
+        })
+        .finally(() => {
+            button.disabled = false;
+            button.textContent = 'Recheck files and configuration';
+        });
+}
 
 function initPushMapSearch() {
     const $input = $('#MapName');
