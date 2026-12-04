@@ -88,9 +88,12 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
         - $ref: '#/components/parameters/ForumOffset'
         - $ref: '#/components/parameters/ForumTake'
+        - in: query
+          name: order
+          schema: { type: string, enum: [asc, desc], default: asc }
       responses:
         '200':
-          description: No-store sample series.
+          description: No-store sample series; ascending timestamp order by default, or newest first when order is desc, with tied timestamps ordered by playerCount ascending. Tied and identical samples are retained.
           content:
             application/json:
               schema:
@@ -109,7 +112,7 @@ paths:
                       properties:
                         timestamp: { type: string, format: date-time }
                         playerCount: { type: integer }
-        '400': { description: Invalid paging parameters. }
+        '400': { description: Invalid order or paging parameters. }
         '404': { description: Server missing or not public. }
         '503': { description: Required dependency unavailable. }
   /api/integration/v1/playtime-totals:

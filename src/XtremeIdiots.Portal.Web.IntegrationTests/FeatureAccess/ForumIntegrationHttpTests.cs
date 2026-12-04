@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Moq;
@@ -158,6 +159,7 @@ public sealed class ForumIntegrationHttpTests
         repository.Setup(r => r.GameServersStats.V1.GetGameServerStatusStats(publicId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(OkCollection([
                 Fixture<GameServerStatDto>(new { Timestamp = now.AddHours(-1), PlayerCount = 7 }),
+                Fixture<GameServerStatDto>(new { Timestamp = now.AddHours(-1), PlayerCount = 7 }),
                 Fixture<GameServerStatDto>(new { Timestamp = now.AddDays(-3), PlayerCount = 99 }),
                 Fixture<GameServerStatDto>(new { Timestamp = now.AddHours(-2), PlayerCount = 3 })
             ]));
@@ -166,7 +168,7 @@ public sealed class ForumIntegrationHttpTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("available", body.GetProperty("state").GetString());
-        Assert.Equal(new[] { 3, 7 }, body.GetProperty("points").EnumerateArray().Select(p => p.GetProperty("playerCount").GetInt32()));
+        Assert.Equal(new[] { 3, 7, 7 }, body.GetProperty("points").EnumerateArray().Select(p => p.GetProperty("playerCount").GetInt32()));
         using var firstPage = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?take=1");
         var firstBody = await firstPage.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(3, Assert.Single(firstBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
@@ -174,7 +176,17 @@ public sealed class ForumIntegrationHttpTests
         using var secondPage = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?offset=1&take=1");
         var secondBody = await secondPage.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(7, Assert.Single(secondBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
-        Assert.Equal(JsonValueKind.Null, secondBody.GetProperty("nextOffset").ValueKind);
+        Assert.Equal(2, secondBody.GetProperty("nextOffset").GetInt32());
+        using var newestPage = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?order=desc&take=1");
+        var newestBody = await newestPage.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, Assert.Single(newestBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
+        Assert.Equal(1, newestBody.GetProperty("nextOffset").GetInt32());
+        using var newestSecondPage = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?order=desc&offset=1&take=1");
+        var newestSecondBody = await newestSecondPage.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(7, Assert.Single(newestSecondBody.GetProperty("points").EnumerateArray()).GetProperty("playerCount").GetInt32());
+        Assert.Equal(2, newestSecondBody.GetProperty("nextOffset").GetInt32());
+        using var invalidOrder = await host.Client.GetAsync($"/api/integration/v1/servers/{publicId}/player-count-history?order=recent");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidOrder.StatusCode);
         using var denied = await host.Client.GetAsync($"/api/integration/v1/servers/{privateId}/player-count-history");
         Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
         repository.Verify(r => r.GameServersStats.V1.GetGameServerStatusStats(privateId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -193,6 +205,32 @@ public sealed class ForumIntegrationHttpTests
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerStatDto>>(HttpStatusCode.ServiceUnavailable));
         using var response = await host.Client.GetAsync($"/api/integration/v1/servers/{id}/player-count-history");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PublicServerHistory_NewestFirstPreservesStaleStateAndIdenticalObservations()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var id = Guid.NewGuid();
+        repository.Setup(r => r.GameServers.V1.GetGameServer(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK,
+                new ApiResponse<GameServerDto>(Fixture<GameServerDto>(new { GameServerId = id, ServerListEnabled = true }))));
+        var point = new ServerPlayerCountPoint(DateTime.UtcNow.AddMinutes(-1), 9);
+        host.Services.GetRequiredService<IMemoryCache>().Set(
+            $"server-overview:stats:{id}",
+            new OptionalOverviewData<ServerStatisticsOverview>(
+                new ServerStatisticsOverview([point, point], []), OptionalDataState.Stale, DateTimeOffset.UtcNow.AddMinutes(-1)));
+
+        using var response = await host.Client.GetAsync($"/api/integration/v1/servers/{id}/player-count-history?order=desc");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("stale", body.GetProperty("state").GetString());
+        Assert.Equal(2, body.GetProperty("points").GetArrayLength());
+        Assert.Equal(9, body.GetProperty("points")[0].GetProperty("playerCount").GetInt32());
+        Assert.Equal(9, body.GetProperty("points")[1].GetProperty("playerCount").GetInt32());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("nextOffset").ValueKind);
+        repository.Verify(r => r.GameServersStats.V1.GetGameServerStatusStats(id, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
