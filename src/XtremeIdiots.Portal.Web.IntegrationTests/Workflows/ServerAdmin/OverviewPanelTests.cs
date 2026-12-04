@@ -64,7 +64,7 @@ public sealed class OverviewPanelTests
                 "aria-label", "Active players per day (UTC). 2026-11-01: 7");
             Assert.Equal(7, await browser.Page.EvaluateAsync<int>("Chart.getChart('analytics-embed-server-trend').data.datasets[0].data[0]"));
             Assert.Equal("Active players", await browser.Page.EvaluateAsync<string>("Chart.getChart('analytics-embed-server-trend').data.datasets[0].label"));
-            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToHaveTextAsync("Counts may be incomplete.");
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToBeEmptyAsync();
         }
         else
         {
@@ -72,8 +72,7 @@ public sealed class OverviewPanelTests
             await Assertions.Expect(fallback).ToContainTextAsync(result == "empty"
                 ? "No activity data available."
                 : "Player activity is unavailable.");
-            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToHaveTextAsync(
-                result == "error" ? "" : "Counts may be incomplete.");
+            await Assertions.Expect(panel.Locator("#analytics-embed-server-coverage")).ToBeEmptyAsync();
         }
 
         await browser.Page.Locator("#maps-tab").ClickAsync();

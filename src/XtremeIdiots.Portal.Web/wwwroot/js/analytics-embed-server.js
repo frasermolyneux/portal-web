@@ -21,7 +21,7 @@
             compareMode: 'None', alignMode: 'None', timezone: tz, normalize: false
         }));
         document.getElementById('analytics-embed-server-coverage').textContent =
-            mode === 'light' ? 'Counts may be incomplete.' :
+            mode === 'light' ? '' :
                 'Recorded activity coverage: ' + (ts.recordedActivityCoverage === 'unknown' ? 'unknown' : 'not established') + '.';
         const points = ts.recordedActivity;
         if (!Array.isArray(points) || !points.length) {
