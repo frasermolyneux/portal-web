@@ -8,7 +8,9 @@
     var assignmentGroups = Model.RotationAssignments.AssignmentGroups();
 }
 
-<div class="wrapper wrapper-content animated fadeInRight">
+<div class="wrapper wrapper-content animated fadeInRight" id="mapManager"
+     data-health-snapshot="@Model.RotationData.HealthSnapshot"
+     data-health-url="@Url.Action("GetRotationHealth", "MapManager", new { id = Model.GameServer.GameServerId })">
 
     <input type="hidden" id="pushMapGameType" value="@Model.GameServer.GameType" />
 
@@ -66,6 +68,8 @@
             </ul>
 
             <div class="tab-content pt-3">
+                <p id="rotationHealthStatus" class="small text-muted" role="status">Files and configuration not checked. Use Check files and configuration to run the read-only checks; they can take some time.</p>
+                <noscript><p class="text-warning">JavaScript is required to load file and configuration evidence.</p></noscript>
                 @{
                     var mapsById = Model.Maps.ToDictionary(m => m.MapId);
                     var mapsByName = Model.Maps.GroupBy(m => m.MapName, StringComparer.OrdinalIgnoreCase)
@@ -198,14 +202,14 @@
                                                     <span class="text-muted">No Map Files</span>
                                                 }
                                             </td>
-                                            <td>
+                                            <td data-map-file-status="@mapName" data-built-in="@BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, mapName).ToString().ToLowerInvariant()">
                                                 @if (BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, mapName))
                                                 {
                                                     <span class="badge bg-info">Built-in: no custom files required</span>
                                                 }
                                                 else if (!hasVerification)
                                                 {
-                                                    <span class="badge bg-secondary">File evidence unavailable</span>
+                                                    <span class="badge bg-secondary">Files not checked</span>
                                                 }
                                                 else if (completeFiles)
                                                 {
@@ -393,13 +397,15 @@
                                                 {
                                                     <div class="text-warning">@healthIssues map health issue(s)</div>
                                                 }
+                                                <div data-map-file-group="@System.Text.Json.JsonSerializer.Serialize(names)" data-metadata-available="@assigned.MetadataAvailable.ToString().ToLowerInvariant()"
+                                                     data-built-in="@names.All(name => BuiltInMaps.IsBuiltIn(Model.GameServer.GameType, name)).ToString().ToLowerInvariant()">
                                                 @if (incompleteFiles > 0)
                                                 {
                                                     <div class="text-warning" title="Required files are missing, incomplete, or cannot be verified against the download source.">@incompleteFiles map(s): files not verified</div>
                                                 }
                                                 @if (rotation is null || unknownFiles > 0)
                                                 {
-                                                    <div class="text-warning">File evidence unavailable or incomplete</div>
+                                                    <div class="text-muted">Files not checked</div>
                                                 }
                                                 else if (names.Count > 0 && incompleteFiles == 0)
                                                 {
@@ -409,15 +415,16 @@
                                                 {
                                                     <div class="text-muted">No maps to verify</div>
                                                 }
+                                                </div>
                                             </td>
                                             <td>
                                                 @foreach (var target in group.Targets)
                                                 {
-                                                    var evidence = Model.RotationData.Assignments.First(item => item.Assignment.MapRotationServerAssignmentId == target.MapRotationServerAssignmentId);
                                                     <div class="mb-2">
                                                         <code>@(target.ConfigVariableName ?? "Files only")</code>
                                                         <small class="d-block">@target.ConfigFilePath</small>
-                                                        <span class="@(evidence.ConfigurationMatches == true ? "text-success" : "text-warning")">@evidence.ConfigurationEvidence</span>
+                                                        <span data-config-evidence="@target.MapRotationServerAssignmentId"
+                                                              class="text-muted">Configuration not checked</span>
                                                     </div>
                                                 }
                                             </td>
@@ -469,6 +476,11 @@
                 </div>
 
             </div>
+        </div>
+        <div class="ibox-footer">
+            <button type="button" class="btn btn-primary" id="checkRotationHealth" aria-describedby="rotationHealthStatus">
+                Check files and configuration
+            </button>
         </div>
     </div>
 

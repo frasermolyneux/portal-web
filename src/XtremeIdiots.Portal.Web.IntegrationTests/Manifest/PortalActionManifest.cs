@@ -27,7 +27,7 @@ internal static class PortalActionManifest
             [PortalActionKind.BrowserPage] = 99,
             [PortalActionKind.DownloadOrStream] = 3,
             [PortalActionKind.ExternalCallback] = 3,
-            [PortalActionKind.HttpEndpoint] = 143,
+            [PortalActionKind.HttpEndpoint] = 144,
             [PortalActionKind.StateChange] = 82,
         };
 

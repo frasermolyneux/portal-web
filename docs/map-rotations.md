@@ -36,6 +36,14 @@ variable and activation state, including inactive assignments. Missing assignmen
 or rotation metadata is reported as unavailable, not as proof of non-membership.
 
 The **Map Rotations** tab separates map/file evidence from target configuration.
+File/configuration health is **not checked automatically** on page load or tab
+navigation. Use **Check files and configuration** to start a separate authorized
+read-only request. The button is disabled while checks run; after completion,
+**Recheck files and configuration** runs them again. Results are not cached or
+preserved across page loads. Evidence stays unknown until returned, and a failed
+recheck clears previous results rather than implying healthy files or config.
+Results are applied only to the same target paths, variables and ordered playlists;
+if these change while loading, reload the page rather than displaying stale matches.
 Read-only file verification checks required redirect files and sizes, not just
 whether a map directory exists. A config match compares the uncommented target
 variable's ordered maps and modes (including standard-variable continuations) with

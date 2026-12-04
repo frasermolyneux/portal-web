@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.MapRotations;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Maps;
@@ -31,6 +33,22 @@ public sealed class AdminServerRotations
         item.Maps.Any(map => string.Equals(map.MapName, mapName, StringComparison.OrdinalIgnoreCase)));
 
     public bool MembershipsAvailable => AssignmentsAvailable && Assignments.All(item => item.MetadataAvailable);
+
+    public string HealthSnapshot => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        AssignmentsAvailable,
+        Assignments = Assignments.OrderBy(item => item.Assignment.MapRotationServerAssignmentId).Select(item => new
+        {
+            item.Assignment.MapRotationServerAssignmentId,
+            item.Assignment.MapRotationId,
+            item.Assignment.ConfigFilePath,
+            item.Assignment.ConfigVariableName,
+            item.MetadataAvailable,
+            Version = item.Rotation?.Version,
+            Maps = item.Maps.Select(map => new { map.MapName, map.GameMode })
+        }),
+        EffectiveMaps = EffectiveRotation?.Maps.Select(map => new { map.MapName, map.GameMode })
+    })));
 
     public IEnumerable<PublicServerRotationDto> ActivePlaylists {
         get {
