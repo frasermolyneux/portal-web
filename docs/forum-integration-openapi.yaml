@@ -1207,6 +1207,10 @@ components:
               imageUrl:
                 type: string
                 nullable: true
+              downloadUrl:
+                type: string
+                nullable: true
+                description: Portal-relative download page for an eligible recorded association, or null if unavailable or unknown. This is not a live availability check and associations may be stale.
         skip:
           type: integer
         take:
