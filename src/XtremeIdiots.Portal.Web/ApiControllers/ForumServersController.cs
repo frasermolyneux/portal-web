@@ -87,9 +87,10 @@ public sealed class ForumServersController(
 
     [HttpGet("{id:guid}/player-count-history")]
     public async Task<IActionResult> PlayerCountHistory(Guid id, [FromServices] ServerStatisticsService statistics,
-        int offset = 0, int take = ForumPagination.MaxTake, CancellationToken cancellationToken = default)
+        int offset = 0, int take = ForumPagination.MaxTake, string? order = "asc", CancellationToken cancellationToken = default)
     {
-        if (!ForumPagination.IsValid(offset, take))
+        var newestFirst = string.Equals(order, "desc", StringComparison.OrdinalIgnoreCase);
+        if (!ForumPagination.IsValid(offset, take) || !(newestFirst || string.Equals(order, "asc", StringComparison.OrdinalIgnoreCase)))
             return BadRequest();
 
         var server = await repository.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
@@ -101,7 +102,10 @@ public sealed class ForumServersController(
         var result = await statistics.GetAsync(id, cancellationToken).ConfigureAwait(false);
         if (result.Data is null)
             return Unavailable("player count history");
-        var points = result.Data.PlayerCounts.OrderBy(point => point.Timestamp).ThenBy(point => point.PlayerCount).ToArray();
+        var orderedPoints = newestFirst
+            ? result.Data.PlayerCounts.OrderByDescending(point => point.Timestamp).ThenBy(point => point.PlayerCount)
+            : result.Data.PlayerCounts.OrderBy(point => point.Timestamp).ThenBy(point => point.PlayerCount);
+        var points = orderedPoints.ToArray();
         return Ok(new
         {
             state = result.State.ToString().ToLowerInvariant(),

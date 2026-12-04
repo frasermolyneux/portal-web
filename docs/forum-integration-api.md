@@ -44,18 +44,22 @@ servers return an empty array; required data failures return 503.
 
 `GET /api/integration/v1/servers/{id}/player-count-history` is anonymous and
 no-store. It returns `state` (`available` or `stale`), `observedAtUtc` and
-timestamp-ordered `points` with `timestamp` and `playerCount`. These are actual
-samples from the last 48 hours at fetch time, not interpolated counts; an empty
-array means no samples, not zero occupancy. Cached stale data may cover an
-earlier 48-hour window. Private or missing servers return 404 and unavailable
-history returns 503.
+`points` with `timestamp` and `playerCount`. These are actual samples from the
+last 48 hours at fetch time, not interpolated counts; an empty array means no
+samples, not zero occupancy. Cached stale data may cover an earlier 48-hour
+window. `order=asc` (the default) returns oldest first; `order=desc` returns
+newest first. Tied timestamps are ordered by player count ascending, and tied
+or identical samples are retained, not deduplicated. Private or missing servers
+return 404 and unavailable history returns 503.
 
 These three endpoints accept `offset` (default 0, nonnegative) and `take`
 (default 200, between 1 and 200). Follow `nextOffset` until it is null to read
 all available pages. Invalid parameters return 400. Each page is an independent
 live view, not a consistent snapshot: changes between requests may cause
 duplicates or omissions. Refresh the collection when necessary. These limits
-bound response arrays, not upstream requests or memory use.
+bound response arrays, not upstream requests or memory use. For banners needing
+the latest history, request `order=desc` and use the first page; continue using
+`nextOffset` only if older samples are needed.
 
 `GET /api/integration/v1/playtime-totals` requires Dashboard.Read and is
 no-store. `fromUtc` is the Unix epoch, `toUtc` is the query end, and
