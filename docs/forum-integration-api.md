@@ -26,6 +26,17 @@ Use `/images/noimage.jpg` for a missing map image, `/MapDownloads` for the
 download catalogue, and `/MapDownloads?rotation={gameServerId}` for a configured
 server rotation's ZIP landing page.
 
+`GET /api/integration/v1/maps` adds `downloadUrl` to each map. Resolve a non-null
+Portal-relative URL against the configured Portal origin; omit the Download
+button when it is null. The link requires a supported game, a non-built-in map
+and a recorded file associated with its Portal download destination. COD4/COD4x
+and COD5 require a file under the map's redirect directory. COD2 requires a file
+in the shared main directory whose filename contains the map name, matching the
+download page's filename search. These are recorded Repository associations,
+not live availability checks, and can become stale. Null means unavailable or
+unknown, not proof that no file exists. Existing paging and error behavior are
+unchanged.
+
 `GET /api/integration/v1/servers` is anonymous and no-store. It returns `servers`
 in configured server-list order, excluding servers not enabled for the public
 list. Each item has `gameServerId`, plain-text `title`, `gameType`, `hostname`,
