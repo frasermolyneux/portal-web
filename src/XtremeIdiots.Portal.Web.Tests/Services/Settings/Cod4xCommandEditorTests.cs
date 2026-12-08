@@ -61,6 +61,18 @@ public class Cod4xCommandEditorTests
     }
 
     [Fact]
+    public void PluginPower_ReenablingDisabledGlobalEntryInheritsAgentFallback()
+    {
+        var definition = Cod4xCommandCatalogueV1.Find("portalpluginhealth")!;
+        var global = new Cod4xCommandViewModel { Name = definition.Name, Enabled = false };
+        var server = new Cod4xCommandViewModel { Name = definition.Name, Enabled = true };
+
+        Assert.Equal(100, Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, true, server, true));
+        global.MinPower = 70;
+        Assert.Equal(70, Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, true, server, true));
+    }
+
+    [Fact]
     public void Ministatus_RequestedPowerExceedingLimitIsNotPresentedAsEnforced()
     {
         var definition = Cod4xCommandCatalogueV1.Find("ministatus")!;
