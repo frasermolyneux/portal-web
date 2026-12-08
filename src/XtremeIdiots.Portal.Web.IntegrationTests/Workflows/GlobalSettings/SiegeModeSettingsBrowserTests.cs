@@ -12,6 +12,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Tags;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Broadcasts;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.ChatCommands;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Moderation;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.SiegeMode;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.VpnProtection;
@@ -24,6 +25,32 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.GlobalSettings;
 [Trait("Category", "Browser")]
 public sealed class SiegeModeSettingsBrowserTests
 {
+    [Fact]
+    public async Task Cod4xEditor_SavesOnlyExplicitValuesAndPreservesUnknownCommands()
+    {
+        var scenario = new SettingsScenario();
+        scenario.SetConfiguration(Cod4xCommandSettingsConstants.Namespace,
+            /*lang=json,strict*/ """{"schemaVersion":1,"enabled":true,"future":42,"commands":{"kick":{"minPower":20},"custom":{"minPower":12},"rotation":{"minPower":3}}}""");
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
+        var page = browser.Page;
+        await page.GotoAsync(new Uri(browser.Host.BaseAddress, "/GlobalSettings").AbsoluteUri);
+        await page.Locator("#cod4x-tab-btn").ClickAsync();
+        await Assertions.Expect(page.Locator("#cod4x-tab")).ToContainTextAsync("engine ignores increases above power 1");
+        await Assertions.Expect(page.Locator("#cod4x-tab")).ToContainTextAsync("External / unverified");
+        await page.Locator("input[aria-label='Minimum power override for kick']").FillAsync("50");
+        await SaveSettings(page);
+
+        using var saved = JsonDocument.Parse(scenario.GetConfiguration(Cod4xCommandSettingsConstants.Namespace)!);
+        Assert.Equal(42, saved.RootElement.GetProperty("future").GetInt32());
+        var commands = saved.RootElement.GetProperty("commands");
+        Assert.Equal(50, commands.GetProperty("kick").GetProperty("minPower").GetInt32());
+        Assert.Equal(12, commands.GetProperty("custom").GetProperty("minPower").GetInt32());
+        Assert.Equal(3, commands.GetProperty("rotation").GetProperty("minPower").GetInt32());
+        Assert.False(commands.TryGetProperty("portalpluginhealth", out _));
+        Assert.False(commands.TryGetProperty("map", out _));
+        browser.AssertNoBrowserErrors();
+    }
+
     [Theory]
     [InlineData("protected")]
     [InlineData("transition")]

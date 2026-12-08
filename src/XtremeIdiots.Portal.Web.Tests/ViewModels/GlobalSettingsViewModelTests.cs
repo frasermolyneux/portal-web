@@ -107,15 +107,18 @@ public class GlobalSettingsViewModelTests
     }
 
     [Fact]
-    public void GlobalSettings_DefaultCod4xCommandsIncludePortalPluginHealth()
+    public void GlobalSettings_Cod4xCommandsUseCatalogueWithoutCreatingOverrides()
     {
         var model = new GlobalSettingsViewModel();
 
-        var portalPluginHealth = model.Cod4xCommands.Single(static command =>
-            string.Equals(command.Name, "portalpluginhealth", StringComparison.OrdinalIgnoreCase));
-
-        Assert.True(portalPluginHealth.Enabled);
-        Assert.Equal(98, portalPluginHealth.MinPower);
+        Assert.Equal(
+            Settings.Contracts.V1.Contracts.Cod4xCommands.Cod4xCommandCatalogueV1.Commands.Select(command => command.Name),
+            model.Cod4xCommands.Select(command => command.Name));
+        Assert.All(model.Cod4xCommands, command =>
+        {
+            Assert.Null(command.Enabled);
+            Assert.Null(command.MinPower);
+        });
     }
 
     [Fact]

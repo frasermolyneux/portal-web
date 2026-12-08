@@ -158,13 +158,16 @@ public sealed class NamespaceSettingsSerializer : INamespaceSettingsSerializer
                 TagMappings = globalCod4xPowerTagMappings
             }, configJsonOptions)));
 
-        configurations.Add((
-            Cod4xCommandSettingsConstants.Namespace,
-            JsonSerializer.Serialize(new Cod4xCommandSettingsDocument
-            {
-                Enabled = model.Cod4xCommandsEnabled,
-                Commands = Cod4xSettingsViewModelHelpers.BuildCommandDictionary(model.Cod4xCommands)
-            }, configJsonOptions)));
+        if (!model.Cod4xCommandsReadOnly)
+            configurations.Add((
+                Cod4xCommandSettingsConstants.Namespace,
+                JsonSerializer.Serialize(new Cod4xCommandSettingsDocument
+                {
+                    SchemaVersion = model.SavedCod4xCommands?.SchemaVersion ?? Cod4xCommandSettingsConstants.SchemaVersion,
+                    Enabled = model.Cod4xCommandsEnabled,
+                    Commands = Cod4xSettingsViewModelHelpers.BuildCommandDictionary(model.Cod4xCommands, model.SavedCod4xCommands?.Commands),
+                    ExtensionData = model.SavedCod4xCommands?.ExtensionData
+                }, configJsonOptions)));
 
         return configurations;
     }
@@ -474,18 +477,20 @@ public sealed class NamespaceSettingsSerializer : INamespaceSettingsSerializer
                     }, configJsonOptions)));
             }
 
-            if (model.Cod4xInheritCommandSettings)
+            if (!model.Cod4xCommandsReadOnly && model.Cod4xInheritCommandSettings)
             {
                 DeletedNamespaces.Add(Cod4xCommandSettingsConstants.Namespace);
             }
-            else
+            else if (!model.Cod4xCommandsReadOnly)
             {
                 configurations.Add((
                     Cod4xCommandSettingsConstants.Namespace,
                     JsonSerializer.Serialize(new Cod4xCommandSettingsDocument
                     {
+                        SchemaVersion = model.SavedCod4xCommands?.SchemaVersion ?? Cod4xCommandSettingsConstants.SchemaVersion,
                         Enabled = model.Cod4xCommandsEnabled,
-                        Commands = Cod4xSettingsViewModelHelpers.BuildCommandDictionary(model.Cod4xCommands)
+                        Commands = Cod4xSettingsViewModelHelpers.BuildCommandDictionary(model.Cod4xCommands, model.SavedCod4xCommands?.Commands),
+                        ExtensionData = model.SavedCod4xCommands?.ExtensionData
                     }, configJsonOptions)));
             }
         }

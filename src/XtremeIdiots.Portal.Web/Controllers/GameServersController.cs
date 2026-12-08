@@ -11,6 +11,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.RulesEngine;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Broadcasts;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.ChatCommands;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPlugin;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.FileTransport;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Moderation;
@@ -379,6 +380,9 @@ public class GameServersController(
                             editModel.ModerationReadOnly = ModerationEditorCompatibility.RequiresReadOnly(config.Configuration);
 
                         PopulateConfigFromNamespace(editModel, config);
+                        if (string.Equals(config.Namespace, Cod4xCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)
+                            && !Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out _))
+                            editModel.Cod4xCommandsReadOnly = true;
                     }
                 }
             }
@@ -426,6 +430,9 @@ public class GameServersController(
                         }
 
                         PopulateGlobalDefaults(editModel, config);
+                        if (string.Equals(config.Namespace, Cod4xCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)
+                            && !Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out _))
+                            editModel.Cod4xCommandsReadOnly = true;
                     }
                 }
             }
@@ -483,6 +490,21 @@ public class GameServersController(
             {
                 Logger.LogWarning("Failed to retrieve server configurations for {GameServerId}", gameServerData.GameServerId);
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            if (gameServerData.GameType == GameType.CallOfDuty4x)
+            {
+                model.Cod4xCommandsReadOnly = !Cod4xCommandEditorCompatibility.HasCompleteSubmission(ModelState, model.Cod4xCommands, server: true);
+                foreach (var config in savedConfigurations.Result.Data.Items.Where(static config =>
+                    string.Equals(config.Namespace, Cod4xCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out var savedCommands))
+                        model.SavedCod4xCommands = savedCommands;
+                    else
+                        model.Cod4xCommandsReadOnly = true;
+                }
+
+                Cod4xSettingsViewModelHelpers.RestoreUnverifiedCommands(model.Cod4xCommands, model.SavedCod4xCommands);
             }
 
             var savedBroadcasts = new GameServerEditViewModel();
@@ -887,6 +909,9 @@ public class GameServersController(
                 this.AddAlertSuccess($"The game server {gameServerData.Title} has been updated for {gameServerData.GameType}");
             }
 
+            if (gameServerData.GameType == GameType.CallOfDuty4x && model.Cod4xCommandsReadOnly)
+                this.AddAlertWarning("CoD4x command settings were not changed because the saved settings or submitted section could not be safely edited.");
+
             return RedirectToAction(nameof(Index));
         }, "EditPost").ConfigureAwait(false);
     }
@@ -1099,6 +1124,9 @@ public class GameServersController(
                 }
 
                 PopulateGlobalDefaults(model, config);
+                if (string.Equals(config.Namespace, Cod4xCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)
+                    && !Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out _))
+                    model.Cod4xCommandsReadOnly = true;
             }
 
             return true;

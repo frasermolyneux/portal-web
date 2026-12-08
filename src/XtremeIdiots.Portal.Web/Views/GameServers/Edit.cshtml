@@ -450,11 +450,9 @@
         function updateCod4xOverridePanels() {
         var cod4xPluginInherit = document.getElementById('Cod4xInheritPluginSettings');
         var cod4xPowerInherit = document.getElementById('Cod4xInheritPowerSettings');
-        var cod4xCommandInherit = document.getElementById('Cod4xInheritCommandSettings');
 
         var cod4xPluginPanel = document.getElementById('cod4x-plugin-override-panel');
         var cod4xPowerPanel = document.getElementById('cod4x-power-override-panel');
-        var cod4xCommandPanel = document.getElementById('cod4x-command-override-panel');
 
         if (cod4xPluginInherit && cod4xPluginPanel) {
         cod4xPluginPanel.classList.toggle('d-none', cod4xPluginInherit.checked);
@@ -464,9 +462,6 @@
         cod4xPowerPanel.classList.toggle('d-none', cod4xPowerInherit.checked);
         }
 
-        if (cod4xCommandInherit && cod4xCommandPanel) {
-        cod4xCommandPanel.classList.toggle('d-none', cod4xCommandInherit.checked);
-        }
         }
 
         enforceToggleDependencies();
@@ -488,7 +483,7 @@
         if (el) el.addEventListener('change', enforceToggleDependencies);
         });
 
-        ['Cod4xInheritPluginSettings', 'Cod4xInheritPowerSettings', 'Cod4xInheritCommandSettings'].forEach(function (id) {
+        ['Cod4xInheritPluginSettings', 'Cod4xInheritPowerSettings'].forEach(function (id) {
         var el = document.getElementById(id);
         if (el) el.addEventListener('change', updateCod4xOverridePanels);
         });

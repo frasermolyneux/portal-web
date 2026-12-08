@@ -5,6 +5,7 @@ using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Broadcasts;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPower;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.RulesEngine;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.SiegeMode;
@@ -130,6 +131,13 @@ public class GlobalSettingsViewModel : IValidatableObject
     public bool Cod4xCommandsEnabled { get; set; }
 
     public List<Cod4xCommandViewModel> Cod4xCommands { get; set; } = Cod4xSettingsViewModelHelpers.CreateDefaultCommands();
+
+    [BindNever]
+    [ValidateNever]
+    public Cod4xCommandSettingsDocument? SavedCod4xCommands { get; set; }
+
+    [BindNever]
+    public bool Cod4xCommandsReadOnly { get; set; }
 
     // Server list defaults
 

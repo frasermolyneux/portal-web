@@ -1,5 +1,7 @@
 @model XtremeIdiots.Portal.Web.ViewModels.GlobalSettingsViewModel
 @using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPower
+@using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands
+@using XtremeIdiots.Portal.Web.ViewModels
 
 <div class="ibox">
     <div class="ibox-title">
@@ -95,10 +97,16 @@
 
     <div class="ibox">
         <div class="ibox-title">
-            <h5><i class="fa-solid fa-fw fa-terminal" aria-hidden="true"></i> Native Command Minimum Power</h5>
+            <h5><i class="fa-solid fa-fw fa-terminal" aria-hidden="true"></i> CoD4x Command Minimum Power</h5>
         </div>
         <div class="ibox-content">
-            <p class="text-muted">These settings control native CoD4x command permissions and power, not Portal chat command rules.</p>
+            <p class="text-muted">These settings control CoD4x command powers, not Portal chat command rules. Blank fields inherit registration values; XI plugin commands are managed only when explicitly configured. Displayed targets are not live server state. Role labels are indicative, not Portal authorization, and update after saving.</p>
+            @if (Model.Cod4xCommandsReadOnly)
+            {
+                <p class="text-warning">Saved command settings cannot be edited safely and will be preserved when other settings are saved.</p>
+            }
+            else
+            {
             <div class="form-check mb-3">
                 <input class="form-check-input" asp-for="Cod4xCommandsEnabled" />
                 <label class="form-check-label" asp-for="Cod4xCommandsEnabled"></label>
@@ -108,33 +116,57 @@
                 <table class="table table-striped table-hover align-middle">
                     <thead>
                         <tr>
-                            <th>Command</th>
-                            <th style="width: 160px;">Enabled</th>
-                            <th style="width: 220px;">Minimum Power</th>
+                            <th>Command and origin</th>
+                            <th>Enabled override</th>
+                            <th>Minimum power override</th>
+                            <th>Global target and indicative role</th>
                         </tr>
                     </thead>
                     <tbody>
                         @for (var i = 0; i < Model.Cod4xCommands.Count; i++)
                         {
+                            var command = Model.Cod4xCommands[i];
+                            var definition = command.Definition;
+                            if (definition is null) { continue; }
+                            var target = Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, Model.Cod4xCommandsEnabled);
                             <tr>
+                                <td>
+                                    <strong>@command.Name</strong>
+                                    <div class="text-muted">@(definition.Provider switch { Cod4xCommandProvider.Native => "CoD4x native", Cod4xCommandProvider.XiPlugin => "XI plugin", _ => "External / unverified" })</div>
+                                    <small>@(definition.Description ?? "Provider and behavior unverified; observed at power 1.")</small>
+                                    @if (definition.MaximumConfigurableMinPower == 1)
+                                    {
+                                        <div class="text-warning">The engine ignores increases above power 1 for ministatus.</div>
+                                    }
+                                </td>
+                                @if (definition.Provider == Cod4xCommandProvider.ExternalUnverified)
+                                {
+                                    <td colspan="3">Observed only; editing is unavailable. Saved: enabled @(command.Enabled?.ToString() ?? "unspecified"), power @(command.MinPower?.ToString() ?? "unspecified").</td>
+                                }
+                                else
+                                {
                                 <td>
                                     <input type="hidden" name="Cod4xCommands.Index" value="@i" />
                                     <input type="hidden" asp-for="Cod4xCommands[i].Name" />
-                                    <strong>@Model.Cod4xCommands[i].Name</strong>
+                                    <select asp-for="Cod4xCommands[i].Enabled" class="form-select" aria-label="Enabled override for @command.Name">
+                                        <option value="">Inherit</option><option value="true">Enabled</option><option value="false">Disabled</option>
+                                    </select>
                                 </td>
                                 <td>
-                                    <div class="form-check">
-                                        <input class="form-check-input" asp-for="Cod4xCommands[i].Enabled" />
-                                    </div>
-                                </td>
-                                <td>
-                                    <input asp-for="Cod4xCommands[i].MinPower" class="form-control" type="number" />
+                                    <input asp-for="Cod4xCommands[i].MinPower" class="form-control" type="number" min="1" max="100" aria-label="Minimum power override for @command.Name" />
                                     <span asp-validation-for="Cod4xCommands[i].MinPower" class="text-danger"></span>
+                                    @if (command.MinPower.HasValue) { <small class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(command.MinPower)</small> }
                                 </td>
+                                <td>@(Model.Cod4xCommandsEnabled ? (target?.ToString() ?? "Not managed") : "Enforcement off")
+                                    @if (Model.Cod4xCommandsEnabled && target.HasValue) { <div class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(target)</div> }
+                                    <small>Recommended: @definition.RecommendedMinPower</small>
+                                </td>
+                                }
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
+            }
         </div>
     </div>

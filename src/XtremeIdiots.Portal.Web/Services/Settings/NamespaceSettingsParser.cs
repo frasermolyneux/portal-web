@@ -325,11 +325,17 @@ public sealed class NamespaceSettingsParser : INamespaceSettingsParser
 
                 break;
             case Cod4xCommandSettingsConstants.Namespace:
-                if (TryDeserialize(config, logger, out Cod4xCommandSettingsDocument? cod4xCommandDocument) && cod4xCommandDocument is not null)
+                if (Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out var cod4xCommandDocument) && cod4xCommandDocument is not null)
                 {
+                    model.SavedCod4xCommands = cod4xCommandDocument;
                     model.Cod4xCommandsEnabled = cod4xCommandDocument.Enabled ?? model.Cod4xCommandsEnabled;
                     model.Cod4xCommands = Cod4xSettingsViewModelHelpers.CreateDefaultCommands();
                     Cod4xSettingsViewModelHelpers.ApplyCommandOverrides(model.Cod4xCommands, cod4xCommandDocument.Commands);
+                }
+                else
+                {
+                    logger.LogWarning("Cannot safely edit global CoD4x command settings");
+                    model.Cod4xCommandsReadOnly = true;
                 }
 
                 break;
@@ -530,12 +536,18 @@ public sealed class NamespaceSettingsParser : INamespaceSettingsParser
 
                 break;
             case Cod4xCommandSettingsConstants.Namespace:
-                if (TryDeserialize(config, logger, out Cod4xCommandSettingsDocument? cod4xCommandDocument) && cod4xCommandDocument is not null)
+                if (Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out var cod4xCommandDocument) && cod4xCommandDocument is not null)
                 {
+                    model.SavedCod4xCommands = cod4xCommandDocument;
                     model.Cod4xInheritCommandSettings = false;
                     model.Cod4xCommandsEnabled = cod4xCommandDocument.Enabled ?? false;
                     model.Cod4xCommands = Cod4xSettingsViewModelHelpers.CreateDefaultCommands();
                     Cod4xSettingsViewModelHelpers.ApplyCommandOverrides(model.Cod4xCommands, cod4xCommandDocument.Commands);
+                }
+                else
+                {
+                    logger.LogWarning("Cannot safely edit server CoD4x command settings");
+                    model.Cod4xCommandsReadOnly = true;
                 }
 
                 break;
@@ -662,11 +674,16 @@ public sealed class NamespaceSettingsParser : INamespaceSettingsParser
 
                 break;
             case Cod4xCommandSettingsConstants.Namespace:
-                if (TryDeserialize(config, logger, out Cod4xCommandSettingsDocument? cod4xCommandDocument) && cod4xCommandDocument is not null)
+                if (Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out var cod4xCommandDocument) && cod4xCommandDocument is not null)
                 {
                     model.GlobalCod4xCommandsEnabled = cod4xCommandDocument.Enabled ?? model.GlobalCod4xCommandsEnabled;
                     model.GlobalCod4xCommands = Cod4xSettingsViewModelHelpers.CreateDefaultCommands();
                     Cod4xSettingsViewModelHelpers.ApplyCommandOverrides(model.GlobalCod4xCommands, cod4xCommandDocument.Commands);
+                }
+                else
+                {
+                    logger.LogWarning("Cannot safely resolve global CoD4x command settings");
+                    model.Cod4xCommandsReadOnly = true;
                 }
 
                 break;

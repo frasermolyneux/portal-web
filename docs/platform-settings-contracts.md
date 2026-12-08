@@ -20,6 +20,22 @@ This document describes the current settings architecture used by `portal-web` a
 
 ## Troubleshooting Runbook
 
+### CoD4x command powers
+
+The editors use the shared command catalogue for descriptions, origins and
+recommended powers. Recommendations are not automatically written to settings.
+Blank command fields inherit: native registration values at global scope, then
+enabled global entries and enabled server entries. Global or server enforcement
+enables reconciliation; a disabled scope's entries do not apply. Plugin commands
+are managed only when explicitly configured. Unknown entries and extension data
+are preserved, and incompatible or incomplete command sections are not saved.
+Selecting server-wide inheritance removes the server namespace as before.
+
+Displayed targets are calculated from saved settings, not live server state.
+Role labels are indicative standard power thresholds, not authorization.
+`rotation` and `nextmap` are observed, unverified and read-only. The CoD4x
+engine ignores attempts to raise `ministatus` above power 1.
+
 ### Broadcast messages
 
 The server editor resolves saved effective settings with the shared broadcast

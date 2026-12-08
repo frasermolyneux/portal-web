@@ -1,6 +1,8 @@
 @model XtremeIdiots.Portal.Web.ViewModels.GameServerEditViewModel
 @using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPower
 @using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPlugin
+@using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands
+@using XtremeIdiots.Portal.Web.ViewModels
 
 <div class="ibox">
     <div class="ibox-title">
@@ -156,10 +158,16 @@
 
                         <div class="ibox">
                             <div class="ibox-title">
-                                <h5><i class="fa-solid fa-fw fa-terminal" aria-hidden="true"></i> Native Command Minimum Power</h5>
+                                <h5><i class="fa-solid fa-fw fa-terminal" aria-hidden="true"></i> CoD4x Command Minimum Power</h5>
                             </div>
                             <div class="ibox-content">
-                                <p class="text-muted">These settings control native CoD4x command permissions and power, not Portal chat command rules.</p>
+                                <p class="text-muted">Global or server enforcement enables reconciliation. Only enabled scopes apply their configured entries; enabled server entries override global entries. Blank server fields inherit. Server entries are ignored while inheriting global settings. Targets are not live server state; role labels are indicative, not Portal authorization, and update after saving.</p>
+                                @if (Model.Cod4xCommandsReadOnly)
+                                {
+                                    <p class="text-warning">Saved global or server command settings cannot be interpreted safely. Server command settings will be preserved when other settings are saved.</p>
+                                }
+                                else
+                                {
                                 <div class="form-check mb-3">
                                     <input class="form-check-input" asp-for="Cod4xInheritCommandSettings" />
                                     <label class="form-check-label" asp-for="Cod4xInheritCommandSettings"></label>
@@ -167,7 +175,7 @@
                                         <strong>@(Model.GlobalCod4xCommandsEnabled ? "Enabled" : "Disabled")</strong></small>
                                     </div>
 
-                                    <div id="cod4x-command-override-panel">
+                                    <div>
                                         <div class="form-check mb-3">
                                             <input class="form-check-input" asp-for="Cod4xCommandsEnabled" />
                                             <label class="form-check-label" asp-for="Cod4xCommandsEnabled"></label>
@@ -177,34 +185,62 @@
                                             <table class="table table-striped table-hover align-middle">
                                                 <thead>
                                                     <tr>
-                                                        <th>Command</th>
-                                                        <th style="width: 160px;">Enabled</th>
-                                                        <th style="width: 220px;">Minimum Power</th>
+                                                        <th>Command and origin</th>
+                                                        <th>Enabled override</th>
+                                                        <th>Minimum power override</th>
+                                                        <th>Global configuration / effective target</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody>
                                                     @for (var i = 0; i < Model.Cod4xCommands.Count; i++)
                                                     {
+                                                        var command = Model.Cod4xCommands[i];
+                                                        var definition = command.Definition;
+                                                        if (definition is null) { continue; }
+                                                        var global = Model.GlobalCod4xCommands.FirstOrDefault(item => string.Equals(item.Name, command.Name, StringComparison.OrdinalIgnoreCase));
+                                                        var activeServer = !Model.Cod4xInheritCommandSettings && Model.Cod4xCommandsEnabled;
+                                                        var target = Cod4xSettingsViewModelHelpers.EffectivePower(definition, global, Model.GlobalCod4xCommandsEnabled, command, activeServer);
                                                         <tr>
+                                                            <td>
+                                                                <strong>@command.Name</strong>
+                                                                <div class="text-muted">@(definition.Provider switch { Cod4xCommandProvider.Native => "CoD4x native", Cod4xCommandProvider.XiPlugin => "XI plugin", _ => "External / unverified" })</div>
+                                                                <small>@(definition.Description ?? "Provider and behavior unverified; observed at power 1.")</small>
+                                                                @if (definition.MaximumConfigurableMinPower == 1)
+                                                                {
+                                                                    <div class="text-warning">The engine ignores increases above power 1 for ministatus.</div>
+                                                                }
+                                                            </td>
+                                                            @if (definition.Provider == Cod4xCommandProvider.ExternalUnverified)
+                                                            {
+                                                                <td colspan="3">Observed only; editing is unavailable. Global saved: enabled @(global?.Enabled?.ToString() ?? "unspecified"), power @(global?.MinPower?.ToString() ?? "unspecified"). Server saved: enabled @(command.Enabled?.ToString() ?? "unspecified"), power @(command.MinPower?.ToString() ?? "unspecified").</td>
+                                                            }
+                                                            else
+                                                            {
                                                             <td>
                                                                 <input type="hidden" name="Cod4xCommands.Index" value="@i" />
                                                                 <input type="hidden" asp-for="Cod4xCommands[i].Name" />
-                                                                <strong>@Model.Cod4xCommands[i].Name</strong>
+                                                                <select asp-for="Cod4xCommands[i].Enabled" class="form-select" aria-label="Enabled override for @command.Name">
+                                                                    <option value="">Inherit</option><option value="true">Enabled</option><option value="false">Disabled</option>
+                                                                </select>
                                                             </td>
                                                             <td>
-                                                                <div class="form-check">
-                                                                    <input class="form-check-input" asp-for="Cod4xCommands[i].Enabled" />
-                                                                </div>
-                                                            </td>
-                                                            <td>
-                                                                <input asp-for="Cod4xCommands[i].MinPower" class="form-control" type="number" />
+                                                                <input asp-for="Cod4xCommands[i].MinPower" class="form-control" type="number" min="1" max="100" aria-label="Minimum power override for @command.Name" />
                                                                 <span asp-validation-for="Cod4xCommands[i].MinPower" class="text-danger"></span>
+                                                                @if (command.MinPower.HasValue) { <small class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(command.MinPower)</small> }
                                                             </td>
+                                                            <td>
+                                                                <div>Global: @(global?.Enabled is null ? "inherit enabled" : global.Enabled == true ? "enabled" : "disabled"); power @(global?.MinPower?.ToString() ?? "inherit")</div>
+                                                                <div>Effective: @(Model.GlobalCod4xCommandsEnabled || activeServer ? (target?.ToString() ?? "Not managed") : "Enforcement off")</div>
+                                                                @if ((Model.GlobalCod4xCommandsEnabled || activeServer) && target.HasValue) { <div class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(target)</div> }
+                                                                <small>Recommended: @definition.RecommendedMinPower</small>
+                                                            </td>
+                                                            }
                                                         </tr>
                                                     }
                                                 </tbody>
                                             </table>
                                         </div>
                                     </div>
+                                }
                                 </div>
                             </div>
