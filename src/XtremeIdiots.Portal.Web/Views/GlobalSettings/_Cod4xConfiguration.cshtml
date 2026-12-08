@@ -128,7 +128,7 @@
                             var command = Model.Cod4xCommands[i];
                             var definition = command.Definition;
                             if (definition is null) { continue; }
-                            var target = Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, Model.Cod4xCommandsEnabled);
+                            var target = Cod4xSettingsViewModelHelpers.RequestedPower(definition, command, Model.Cod4xCommandsEnabled);
                             <tr>
                                 <td>
                                     <strong>@command.Name</strong>
@@ -157,8 +157,8 @@
                                     <span asp-validation-for="Cod4xCommands[i].MinPower" class="text-danger"></span>
                                     @if (command.MinPower.HasValue) { <small class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(command.MinPower)</small> }
                                 </td>
-                                <td>@(Model.Cod4xCommandsEnabled ? (target?.ToString() ?? "Not managed") : "Enforcement off")
-                                    @if (Model.Cod4xCommandsEnabled && target.HasValue) { <div class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(target)</div> }
+                                <td>@(Model.Cod4xCommandsEnabled ? (target > definition.MaximumConfigurableMinPower ? "Not enforced; current power unknown" : target?.ToString() ?? "Not managed") : "Enforcement off")
+                                    @if (Model.Cod4xCommandsEnabled && target.HasValue && target <= definition.MaximumConfigurableMinPower) { <div class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(target)</div> }
                                     <small>Recommended: @definition.RecommendedMinPower</small>
                                 </td>
                                 }

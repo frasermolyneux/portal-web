@@ -30,13 +30,15 @@ public sealed class SiegeModeSettingsBrowserTests
     {
         var scenario = new SettingsScenario();
         scenario.SetConfiguration(Cod4xCommandSettingsConstants.Namespace,
-            /*lang=json,strict*/ """{"schemaVersion":1,"enabled":true,"future":42,"commands":{"kick":{"minPower":20},"custom":{"minPower":12},"rotation":{"minPower":3}}}""");
+            /*lang=json,strict*/ """{"schemaVersion":1,"enabled":true,"future":42,"commands":{"kick":{"minPower":20},"ministatus":{"minPower":70},"custom":{"minPower":12},"rotation":{"minPower":3}}}""");
         await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
         var page = browser.Page;
         await page.GotoAsync(new Uri(browser.Host.BaseAddress, "/GlobalSettings").AbsoluteUri);
         await page.Locator("#cod4x-tab-btn").ClickAsync();
         await Assertions.Expect(page.Locator("#cod4x-tab")).ToContainTextAsync("engine ignores increases above power 1");
         await Assertions.Expect(page.Locator("#cod4x-tab")).ToContainTextAsync("External / unverified");
+        var ministatus = page.Locator("tr").Filter(new() { Has = page.Locator("input[aria-label='Minimum power override for ministatus']") });
+        await Assertions.Expect(ministatus).ToContainTextAsync("Not enforced; current power unknown");
         await page.Locator("input[aria-label='Minimum power override for kick']").FillAsync("50");
         await SaveSettings(page);
 

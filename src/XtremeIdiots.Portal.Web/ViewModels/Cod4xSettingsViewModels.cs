@@ -314,7 +314,7 @@ public static class Cod4xSettingsViewModelHelpers
         _ => "Above standard roles"
     };
 
-    public static int? EffectivePower(Cod4xCommandDefinition definition, Cod4xCommandViewModel? global,
+    public static int? RequestedPower(Cod4xCommandDefinition definition, Cod4xCommandViewModel? global,
         bool globalEnabled, Cod4xCommandViewModel? server = null, bool serverEnabled = false)
     {
         bool? enabled = definition.Provider == Cod4xCommandProvider.Native ? true : null;
@@ -335,10 +335,7 @@ public static class Cod4xSettingsViewModelHelpers
                 power = Cod4xCommandSettingsConstants.MaxPower;
         }
 
-        var target = enabled == false ? Cod4xCommandSettingsConstants.MaxPower : power;
-        return target > definition.MaximumConfigurableMinPower
-            ? definition.MaximumConfigurableMinPower
-            : target;
+        return enabled == false ? Cod4xCommandSettingsConstants.MaxPower : power;
     }
 
     public static void RestoreUnverifiedCommands(List<Cod4xCommandViewModel> commands, Cod4xCommandSettingsDocument? saved)

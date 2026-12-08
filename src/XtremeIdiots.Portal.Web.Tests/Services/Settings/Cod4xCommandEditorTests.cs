@@ -41,12 +41,12 @@ public class Cod4xCommandEditorTests
         var global = new Cod4xCommandViewModel { Name = "kick", MinPower = 20, Enabled = false };
         var server = new Cod4xCommandViewModel { Name = "kick", MinPower = 50 };
 
-        Assert.Equal(35, Cod4xSettingsViewModelHelpers.EffectivePower(definition, global, false, server, false));
-        Assert.Equal(100, Cod4xSettingsViewModelHelpers.EffectivePower(definition, global, true, server, true));
+        Assert.Equal(35, Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, false, server, false));
+        Assert.Equal(100, Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, true, server, true));
         server.Enabled = true;
-        Assert.Equal(50, Cod4xSettingsViewModelHelpers.EffectivePower(definition, global, true, server, true));
+        Assert.Equal(50, Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, true, server, true));
         server.MinPower = null;
-        Assert.Equal(20, Cod4xSettingsViewModelHelpers.EffectivePower(definition, global, true, server, true));
+        Assert.Equal(20, Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, true, server, true));
     }
 
     [Fact]
@@ -54,20 +54,20 @@ public class Cod4xCommandEditorTests
     {
         var definition = Cod4xCommandCatalogueV1.Find("portalpluginhealth")!;
         var command = new Cod4xCommandViewModel { Name = definition.Name };
-        Assert.Null(Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, true));
+        Assert.Null(Cod4xSettingsViewModelHelpers.RequestedPower(definition, command, true));
         command.MinPower = 70;
-        Assert.Equal(70, Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, true));
-        Assert.Null(Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, false));
+        Assert.Equal(70, Cod4xSettingsViewModelHelpers.RequestedPower(definition, command, true));
+        Assert.Null(Cod4xSettingsViewModelHelpers.RequestedPower(definition, command, false));
     }
 
     [Fact]
-    public void Ministatus_EffectivePowerRemainsOneWhenIncreasedOrDisabled()
+    public void Ministatus_RequestedPowerExceedingLimitIsNotPresentedAsEnforced()
     {
         var definition = Cod4xCommandCatalogueV1.Find("ministatus")!;
         var command = new Cod4xCommandViewModel { Name = definition.Name, MinPower = 70 };
-        Assert.Equal(1, Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, true));
+        Assert.True(Cod4xSettingsViewModelHelpers.RequestedPower(definition, command, true) > definition.MaximumConfigurableMinPower);
         command.Enabled = false;
-        Assert.Equal(1, Cod4xSettingsViewModelHelpers.EffectivePower(definition, command, true));
+        Assert.True(Cod4xSettingsViewModelHelpers.RequestedPower(definition, command, true) > definition.MaximumConfigurableMinPower);
     }
 
     [Fact]

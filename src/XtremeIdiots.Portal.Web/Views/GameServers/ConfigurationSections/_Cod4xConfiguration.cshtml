@@ -199,7 +199,7 @@
                                                         if (definition is null) { continue; }
                                                         var global = Model.GlobalCod4xCommands.FirstOrDefault(item => string.Equals(item.Name, command.Name, StringComparison.OrdinalIgnoreCase));
                                                         var activeServer = !Model.Cod4xInheritCommandSettings && Model.Cod4xCommandsEnabled;
-                                                        var target = Cod4xSettingsViewModelHelpers.EffectivePower(definition, global, Model.GlobalCod4xCommandsEnabled, command, activeServer);
+                                                        var target = Cod4xSettingsViewModelHelpers.RequestedPower(definition, global, Model.GlobalCod4xCommandsEnabled, command, activeServer);
                                                         <tr>
                                                             <td>
                                                                 <strong>@command.Name</strong>
@@ -230,8 +230,8 @@
                                                             </td>
                                                             <td>
                                                                 <div>Global: @(global?.Enabled is null ? "inherit enabled" : global.Enabled == true ? "enabled" : "disabled"); power @(global?.MinPower?.ToString() ?? "inherit")</div>
-                                                                <div>Effective: @(Model.GlobalCod4xCommandsEnabled || activeServer ? (target?.ToString() ?? "Not managed") : "Enforcement off")</div>
-                                                                @if ((Model.GlobalCod4xCommandsEnabled || activeServer) && target.HasValue) { <div class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(target)</div> }
+                                                                <div>Effective: @(Model.GlobalCod4xCommandsEnabled || activeServer ? (target > definition.MaximumConfigurableMinPower ? "Not enforced; current power unknown" : target?.ToString() ?? "Not managed") : "Enforcement off")</div>
+                                                                @if ((Model.GlobalCod4xCommandsEnabled || activeServer) && target.HasValue && target <= definition.MaximumConfigurableMinPower) { <div class="text-muted">@Cod4xSettingsViewModelHelpers.IndicativeRole(target)</div> }
                                                                 <small>Recommended: @definition.RecommendedMinPower</small>
                                                             </td>
                                                             }

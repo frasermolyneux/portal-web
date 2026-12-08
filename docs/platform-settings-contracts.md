@@ -34,7 +34,8 @@ Selecting server-wide inheritance removes the server namespace as before.
 Displayed targets are calculated from saved settings, not live server state.
 Role labels are indicative standard power thresholds, not authorization.
 `rotation` and `nextmap` are observed, unverified and read-only. The CoD4x
-engine ignores attempts to raise `ministatus` above power 1.
+engine ignores attempts to raise `ministatus` above power 1. The agent skips
+such requests, so the current server power cannot be inferred from them.
 
 ### Broadcast messages
 
