@@ -230,6 +230,8 @@ public sealed class AsyncPlayerEnrichmentTests
             .ReturnsAsync(new ApiResult<CollectionModel<PlayerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<PlayerDto>>(new CollectionModel<PlayerDto>([player]))));
         await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
+        await browser.Page.RouteAsync("**/SiegeMode/Banner", route => route.FulfillAsync(new() { Status = 204 }));
+        var initialBanner = browser.Page.WaitForResponseAsync(response => new Uri(response.Url).AbsolutePath == "/SiegeMode/Banner");
         await browser.Page.AddInitScriptAsync("""
             (() => {
                 const originalFetch = window.fetch;
@@ -248,6 +250,7 @@ public sealed class AsyncPlayerEnrichmentTests
             """);
         await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, $"/IPAddresses/Details?ipAddress={player.IpAddress}").AbsoluteUri,
             new PageGotoOptions { WaitUntil = WaitUntilState.DOMContentLoaded });
+        await initialBanner;
         await Assertions.Expect(browser.Page.Locator("html")).ToHaveAttributeAsync("data-test-ip-requests", "1");
         await Assertions.Expect(browser.Page.Locator("#ip-intelligence-content")).ToContainTextAsync("Loading risk assessment");
         await Assertions.Expect(browser.Page.Locator("#ipPlayersTable")).ToContainTextAsync(player.Username);
