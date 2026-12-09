@@ -349,7 +349,7 @@ public sealed class AsyncDataTests
         await page.RouteAsync("**/api/external/notifications?*", route =>
         {
             Interlocked.Increment(ref reads);
-            return route.FulfillAsync(new() { ContentType = "application/json", Body = """{"authenticated":false,"notifications":[]}""" });
+            return route.FulfillAsync(new() { ContentType = "application/json", Body = /*lang=json,strict*/ """{"authenticated":false,"notifications":[]}""" });
         });
         await page.GotoAsync(new Uri(fixture.Host.BaseAddress, "/Identity/Login").AbsoluteUri);
         await page.EvaluateAsync("""
