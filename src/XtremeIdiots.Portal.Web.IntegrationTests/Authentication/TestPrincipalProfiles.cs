@@ -22,6 +22,7 @@ internal static class TestPrincipalProfiles
     public const string MapRotationDeployServerId = "dddddddd-dddd-dddd-dddd-dddddddddddd";
 
     public const string ChatLogReader = "chat-log-reader";
+    public const string PlayerReaderWithoutChat = "player-reader-without-chat";
     public const string GameAdmin = "game-admin";
     public const string GameServerWriterWithoutRcon = "game-server-writer-without-rcon";
     public const string HeadAdmin = "head-admin";
@@ -53,6 +54,11 @@ internal static class TestPrincipalProfiles
         else if (profile == ChatLogReader)
         {
             claims.Add(new Claim(AuthPolicies.ChatLog_Read, GameType.CallOfDuty4.ToString()));
+        }
+        else if (profile == PlayerReaderWithoutChat)
+        {
+            claims.Add(new Claim(AuthPolicies.Players_Read, GameType.CallOfDuty4.ToString()));
+            claims.Add(new Claim(AdditionalPermission.GameServers_Admin_Read, GameType.CallOfDuty4.ToString()));
         }
         else if (profile == MapRotationReader)
         {

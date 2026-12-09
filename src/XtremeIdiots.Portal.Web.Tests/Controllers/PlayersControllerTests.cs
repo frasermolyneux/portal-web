@@ -10,6 +10,7 @@ using MX.Api.Abstractions;
 using MX.GeoLocation.Api.Client.V1;
 using MX.Observability.ApplicationInsights.Auditing;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System.Net;
 using System.Security.Claims;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
@@ -85,6 +86,84 @@ public class PlayersControllerTests
         Assert.Same(player, model.Player);
         Assert.Null(model.Intelligence);
         Assert.Empty(model.EnrichedIpAddresses);
+        Assert.Empty(model.EnrichedRelatedPlayers);
+        mockRepositoryApiClient.Verify(x => x.Players.V1.GetPlayer(player.PlayerId,
+            PlayerEntityOptions.Aliases | PlayerEntityOptions.IpAddresses | PlayerEntityOptions.AdminActions |
+            PlayerEntityOptions.RelatedPlayers | PlayerEntityOptions.ProtectedNames | PlayerEntityOptions.Tags | PlayerEntityOptions.Counts), Times.Once);
+        mockIpIntelligenceService.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task DetailsMapsRelatedPlayersAndTheirSharedIpContext()
+    {
+        var id = Guid.NewGuid();
+        var relatedId = Guid.NewGuid();
+        var player = JsonConvert.DeserializeObject<PlayerDto>(JsonConvert.SerializeObject(new
+        {
+            playerId = id,
+            gameType = "CallOfDuty4",
+            relatedPlayers = new object?[]
+            {
+                null,
+                new { playerId = relatedId, username = "Neighbour", gameType = "CallOfDuty2",
+                    ipAddress = "198.51.100.1", linkingIpAddress = "203.0.113.1", isCurrentIp = true,
+                    sharedIpCount = 3, hasActiveBan = true, adminActionCount = 2,
+                    linkingIpLastUsedByPlayer = "2026-01-01T00:00:00Z", linkingIpLastUsedByRelated = "2026-01-02T00:00:00Z" }
+            }
+        }))!;
+        mockRepositoryApiClient.Setup(x => x.Players.V1.GetPlayer(id, It.IsAny<PlayerEntityOptions>()))
+            .ReturnsAsync(new ApiResult<PlayerDto>(HttpStatusCode.OK, new ApiResponse<PlayerDto>(player)));
+
+        var result = Assert.IsType<ViewResult>(await CreateSut().Details(id));
+        var related = Assert.Single(Assert.IsType<PlayerDetailsViewModel>(result.Model).EnrichedRelatedPlayers);
+        Assert.Equal(relatedId, related.PlayerId);
+        Assert.Equal("Neighbour", related.Username);
+        Assert.Equal(GameType.CallOfDuty2, related.GameType);
+        Assert.Equal("198.51.100.1", related.IpAddress);
+        Assert.Equal("203.0.113.1", related.LinkingIpAddress);
+        Assert.True(related.IsCurrentIp);
+        Assert.Equal(3, related.SharedIpCount);
+        Assert.True(related.HasActiveBan);
+        Assert.Equal(2, related.AdminActionCount);
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), related.LinkingIpLastUsedByPlayer);
+        Assert.Equal(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), related.LinkingIpLastUsedByRelated);
+    }
+
+    [Fact]
+    public async Task IpHistoryUsesMostRecentTenAddressesAndRequestsOnlyHistory()
+    {
+        var id = Guid.NewGuid();
+        var player = JsonConvert.DeserializeObject<PlayerDto>(JsonConvert.SerializeObject(new
+        {
+            playerId = id,
+            gameType = "CallOfDuty4",
+            playerIpAddresses = Enumerable.Range(0, 12).Select(i => new
+            {
+                address = $"198.51.100.{i}",
+                lastUsed = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(i)
+            })
+        }))!;
+        mockRepositoryApiClient.Setup(x => x.Players.V1.GetPlayer(id, PlayerEntityOptions.IpAddresses))
+            .ReturnsAsync(new ApiResult<PlayerDto>(HttpStatusCode.OK, new ApiResponse<PlayerDto>(player)));
+        mockIpIntelligenceService.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new IpIntelligenceResult(null, "unavailable", DateTime.UtcNow));
+
+        var result = Assert.IsType<JsonResult>(await CreateSut().GetIpHistory(id));
+        var data = JObject.FromObject(result.Value!)["data"]!.ToObject<JArray>()!;
+        Assert.Equal(Enumerable.Range(2, 10).Reverse().Select(i => $"198.51.100.{i}"),
+            data.Select(item => item["Address"]!.Value<string>()));
+        mockRepositoryApiClient.Verify(x => x.Players.V1.GetPlayer(id, PlayerEntityOptions.IpAddresses), Times.Once);
+        mockIpIntelligenceService.Verify(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(10));
+        mockIpIntelligenceService.Verify(x => x.GetAsync("198.51.100.0", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task IpHistoryHandlesMissingAddressesWithoutLookup()
+    {
+        var player = SetupPlayer();
+
+        var result = Assert.IsType<JsonResult>(await CreateSut().GetIpHistory(player.PlayerId));
+        Assert.Empty(JObject.FromObject(result.Value!)["data"]!);
         mockIpIntelligenceService.VerifyNoOtherCalls();
     }
 

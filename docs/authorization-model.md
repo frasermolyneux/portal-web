@@ -34,6 +34,14 @@ Authorization checks are not simply "does the user have role X." Handlers evalua
 
 Most policies are scoped to a `GameType`. A HeadAdmin for COD4 can only exercise HeadAdmin-level permissions against COD4 resources, not resources belonging to other game types.
 
+`ChatLog.ReadServer` checks the resolved player's or server's game type for player
+chat, server chat, and chat-message permalinks. Scoped roles and direct grants do
+not authorize a different game; a permalink without a resolved server is denied.
+Potential-access checks use `PotentialAccessProbe` instead of a missing resource.
+Game-specific `ChatLog.Read` and `ChatLog.Lock` checks also apply the game scope.
+The existing all-game chat read has a resource-less policy check and still allows
+game-scoped game administrators and direct grants to read across games.
+
 ### Server Scoped
 
 Some additional permissions are scoped to a specific game server (identified by GUID). For example, a user can be granted `GameServers.Credentials.FileTransport.Read` for a single server without access to file transport credentials for other servers in the same game type. Server-scoped checks typically appear as `(GameType, Guid)` resource tuples.

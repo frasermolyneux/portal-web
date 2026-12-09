@@ -82,9 +82,9 @@ internal static class AuthorizationMatrix
         Entry(AuthPolicies.GameServers_Admin_Screenshots_Configure, GameType.CallOfDuty4, GameAdminAndAbove),
 
         Entry(AuthPolicies.ChatLog_Read, null, GameAdminAndAbove),
-        Entry(AuthPolicies.ChatLog_ReadServer, null, AllAdmins),
-        Entry(AuthPolicies.ChatLog_Lock, null, GameAdminAndAbove, "without resource"),
+        Entry(AuthPolicies.ChatLog_ReadServer, GameType.CallOfDuty4, AllAdmins),
         Entry(AuthPolicies.ChatLog_Lock, GameType.CallOfDuty4, AllAdmins, "with game resource"),
+        Entry(AuthPolicies.ChatLog_Read, GameType.CallOfDuty4, GameAdminAndAbove, "with game resource"),
 
         Entry(AuthPolicies.AdminActions_Read, null, AllAdmins),
         Entry(AuthPolicies.AdminActions_Create, (GameType.CallOfDuty4, AdminActionType.Observation), AllAdmins, "observation"),
@@ -151,6 +151,9 @@ internal static class AuthorizationMatrix
         Entry(AuthPolicies.GameServers_Maps_Deploy, PotentialAccessProbe.Instance, GameAdminAndAbove, "potential access"),
         Entry(AuthPolicies.GameServers_BanFileMonitors_Write, PotentialAccessProbe.Instance, HeadAdminAndAbove, "potential access"),
         Entry(AuthPolicies.GameServers_Admin_Rcon, PotentialAccessProbe.Instance, AllAdmins, "potential access"),
+        Entry(AuthPolicies.ChatLog_ReadServer, PotentialAccessProbe.Instance, AllAdmins, "potential access"),
+        Entry(AuthPolicies.ChatLog_Lock, PotentialAccessProbe.Instance, AllAdmins, "potential access"),
+        Entry(AuthPolicies.ChatLog_Read, PotentialAccessProbe.Instance, GameAdminAndAbove, "potential access"),
         Entry(AuthPolicies.GameServers_Admin_Rcon_Ban, PotentialAccessProbe.Instance, GameAdminAndAbove, "potential access"),
         Entry(AuthPolicies.GameServers_Admin_Rcon_Map, PotentialAccessProbe.Instance, GameAdminAndAbove, "potential access"),
         Entry(AuthPolicies.GameServers_Admin_Rcon_Say, PotentialAccessProbe.Instance, GameAdminAndAbove, "potential access"),

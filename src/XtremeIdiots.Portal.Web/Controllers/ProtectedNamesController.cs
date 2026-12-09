@@ -210,7 +210,7 @@ public class ProtectedNamesController(
 
             this.AddAlertSuccess($"Protected name '{model.Name}' has been successfully added");
 
-            return RedirectToAction(nameof(PlayersController.Details), nameof(PlayersController), new { id = model.PlayerId });
+            return RedirectToAction(nameof(PlayersController.Details), nameof(PlayersController)[..^10], new { id = model.PlayerId });
         }, nameof(Add), $"PlayerId: {model.PlayerId}").ConfigureAwait(false);
     }
 
@@ -283,7 +283,7 @@ public class ProtectedNamesController(
             }
 
             return redirectPlayerId.HasValue
-                ? RedirectToAction(nameof(PlayersController.Details), nameof(PlayersController), new { id = redirectPlayerId.Value })
+                ? RedirectToAction(nameof(PlayersController.Details), nameof(PlayersController)[..^10], new { id = redirectPlayerId.Value })
                 : RedirectToAction(nameof(Index));
         }, nameof(Delete), $"id: {id}, playerId: {playerId}").ConfigureAwait(false);
     }
