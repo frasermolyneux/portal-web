@@ -23,12 +23,14 @@
         }
         entry.chart.draw(entry.data, chartOptions(entry.timeline));
         entry.drawn = true;
+        entry.needsRedraw = false;
     }
 
     document.addEventListener('portal:themechange', function () {
         renderedCharts.forEach(function (entry, container) {
             if (!container.isConnected) renderedCharts.delete(container);
-            else redraw(entry);
+            else if (container.offsetWidth) redraw(entry);
+            else entry.needsRedraw = true;
         });
     });
 
@@ -46,7 +48,15 @@
         google.charts.load('current', { packages: ['corechart', 'timeline'] });
         google.charts.setOnLoadCallback(function () {
             charts.forEach(function (container) {
-                if (!container.isConnected || !container.offsetWidth || container.dataset.drawn) return;
+                if (!container.isConnected || !container.offsetWidth) return;
+                var existing = renderedCharts.get(container);
+                if (existing) {
+                    if (existing.needsRedraw) {
+                        redraw(existing);
+                    }
+                    return;
+                }
+                if (container.dataset.drawn) return;
                 var payload = JSON.parse(container.querySelector('[data-chart-data]').textContent);
                 var data = new google.visualization.DataTable();
                 var chart;

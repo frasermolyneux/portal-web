@@ -399,7 +399,8 @@
             root + ' .xi-pw-item-time,' + root + ' .xi-pw-item-msg,' + root + ' .xi-pw-empty,' + root + ' .xi-pw-loading{color:#526673}' +
             root + ' .xi-pw-filter-btn{color:#526673;border-color:#9caeb7}' +
             root + ' .xi-pw-filter-active{color:#075c4b;background:#e5f1ee;border-color:#087f66}' +
-            root + ' .xi-pw-user,' + root + ' .xi-pw-mark-all,' + root + ' .xi-pw-footer a{color:#08745f}';
+            root + ' .xi-pw-user,' + root + ' .xi-pw-mark-all,' + root + ' .xi-pw-footer a{color:#08745f}' +
+            root + ' .xi-portal-widget :focus-visible{outline-color:#08745f}';
     }
 
     function injectStyles() {

@@ -363,10 +363,21 @@ public sealed class AsyncDataTests
         await page.AddScriptTagAsync(new() { Url = new Uri(fixture.Host.BaseAddress, "/js/forum-widget.js").AbsoluteUri });
         var widget = page.Locator(".xi-portal-widget");
         await Assertions.Expect(widget).ToBeVisibleAsync();
+        var link = widget.Locator(".xi-pw-footer a");
+        await link.FocusAsync();
         await page.GetByLabel("Theme").SelectOptionAsync("light");
         await Assertions.Expect(widget).ToHaveCSSAsync("background-color", "rgb(255, 255, 255)");
+        await link.FocusAsync();
+        await Assertions.Expect(link).ToHaveCSSAsync("outline-color", "rgb(8, 116, 95)");
         await page.GetByLabel("Theme").SelectOptionAsync("dark");
         await Assertions.Expect(widget).ToHaveCSSAsync("background-color", "rgb(38, 38, 38)");
+        await link.FocusAsync();
+        await Assertions.Expect(link).ToHaveCSSAsync("outline-color", "rgb(118, 221, 196)");
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Light });
+        await page.EvaluateAsync("document.documentElement.removeAttribute('data-bs-theme')");
+        await Assertions.Expect(link).ToHaveCSSAsync("outline-color", "rgb(8, 116, 95)");
+        await page.EmulateMediaAsync(new() { ColorScheme = ColorScheme.Dark });
+        await Assertions.Expect(link).ToHaveCSSAsync("outline-color", "rgb(118, 221, 196)");
         Assert.Equal(1, Volatile.Read(ref reads));
         fixture.AssertNoBrowserErrors();
     }
