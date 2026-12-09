@@ -83,11 +83,11 @@ internal sealed class PlayerDtoBuilder
         return this;
     }
 
-    public PlayerDtoBuilder WithProtectedName(string name, string createdBy = "OwnerAdmin")
+    public PlayerDtoBuilder WithProtectedName(string name, string createdBy = "OwnerAdmin", Guid? id = null)
     {
         protectedNames.Add(new
         {
-            ProtectedNameId = System.Guid.NewGuid(),
+            ProtectedNameId = id ?? System.Guid.NewGuid(),
             PlayerId,
             Name = name,
             CreatedOn = DateTime.UtcNow.AddDays(-3),

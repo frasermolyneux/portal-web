@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
+using XtremeIdiots.Portal.Web.Auth;
 using XtremeIdiots.Portal.Web.Auth.Requirements;
 
 namespace XtremeIdiots.Portal.Web.Auth.Handlers;
@@ -34,23 +35,24 @@ public class ChatLogAuthHandler : IAuthorizationHandler
 
     private static void HandleChatLogRead(AuthorizationHandlerContext context, IAuthorizationRequirement requirement)
     {
-        BaseAuthorizationHelper.CheckClaimTypes(context, requirement, BaseAuthorizationHelper.ClaimGroups.AdminLevelsExcludingModerators);
+        if (context.Resource is GameType or PotentialAccessProbe)
+            BaseAuthorizationHelper.CheckSeniorOrGameAdminAccessWithResource(context, requirement);
+        else
+            BaseAuthorizationHelper.CheckClaimTypes(context, requirement, BaseAuthorizationHelper.ClaimGroups.AdminLevelsExcludingModerators);
         BaseAuthorizationHelper.CheckDirectPermissionGrant(context, requirement, "ChatLog.Read");
     }
 
     private static void HandleChatLogReadServer(AuthorizationHandlerContext context, IAuthorizationRequirement requirement)
     {
-        BaseAuthorizationHelper.CheckClaimTypes(context, requirement, BaseAuthorizationHelper.ClaimGroups.AllAdminLevels);
-        BaseAuthorizationHelper.CheckDirectPermissionGrant(context, requirement, "ChatLog.ReadServer");
+        BaseAuthorizationHelper.CheckSeniorOrMultipleGameAccessWithResource(context, requirement);
+        if (context.Resource is GameType or PotentialAccessProbe)
+            BaseAuthorizationHelper.CheckDirectPermissionGrant(context, requirement, "ChatLog.ReadServer");
     }
 
     private static void HandleChatLogLock(AuthorizationHandlerContext context, IAuthorizationRequirement requirement)
     {
-        BaseAuthorizationHelper.CheckClaimTypes(context, requirement, BaseAuthorizationHelper.ClaimGroups.AdminLevelsExcludingModerators);
-
-        if (context.Resource is GameType gameType)
-            BaseAuthorizationHelper.CheckModeratorAccess(context, requirement, gameType);
-
-        BaseAuthorizationHelper.CheckDirectPermissionGrant(context, requirement, "ChatLog.Lock");
+        BaseAuthorizationHelper.CheckSeniorOrMultipleGameAccessWithResource(context, requirement);
+        if (context.Resource is GameType or PotentialAccessProbe)
+            BaseAuthorizationHelper.CheckDirectPermissionGrant(context, requirement, "ChatLog.Lock");
     }
 }
