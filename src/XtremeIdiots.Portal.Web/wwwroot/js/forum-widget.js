@@ -390,6 +390,19 @@
 
     // --- Styles ---
 
+    function lightWidgetStyles(root) {
+        return root + ' .xi-portal-widget{background:#fff;color:#243441;border-color:#cbd5dc}' +
+            root + ' .xi-pw-header,' + root + ' .xi-pw-footer,' + root + ' .xi-pw-filters{background:#f6f8fa;color:#243441;border-color:#cbd5dc}' +
+            root + ' .xi-pw-item{color:#243441;border-color:#cbd5dc}' +
+            root + ' .xi-pw-item:hover,' + root + ' .xi-pw-unread{background:#e5f1ee;color:#243441}' +
+            root + ' .xi-pw-item-title{color:#243441}' +
+            root + ' .xi-pw-item-time,' + root + ' .xi-pw-item-msg,' + root + ' .xi-pw-empty,' + root + ' .xi-pw-loading{color:#526673}' +
+            root + ' .xi-pw-filter-btn{color:#526673;border-color:#9caeb7}' +
+            root + ' .xi-pw-filter-active{color:#075c4b;background:#e5f1ee;border-color:#087f66}' +
+            root + ' .xi-pw-user,' + root + ' .xi-pw-mark-all,' + root + ' .xi-pw-footer a{color:#08745f}' +
+            root + ' .xi-portal-widget :focus-visible{outline-color:#08745f}';
+    }
+
     function injectStyles() {
         if (document.getElementById('xi-pw-styles')) return;
         var style = document.createElement('style');
@@ -430,7 +443,12 @@
             '.xi-pw-footer a:hover{color:#aed6f1;text-decoration:underline}' +
             '.xi-pw-empty{padding:24px;text-align:center;color:#777}' +
             '.xi-pw-loading{padding:24px;text-align:center;color:#777}' +
-            '.xi-pw-error{padding:16px;text-align:center;color:#e74c3c;font-size:12px}';
+            '.xi-pw-error{padding:16px;text-align:center;color:#e74c3c;font-size:12px}' +
+            '.xi-pw-filters{flex-wrap:wrap}' +
+            '.xi-portal-widget :focus-visible{outline:2px solid #76ddc4;outline-offset:2px}' +
+            '@media (prefers-reduced-motion:reduce){.xi-portal-widget *{transition:none!important}}' +
+            '@media (prefers-color-scheme:light){' + lightWidgetStyles(':root:not([data-bs-theme="dark"])') + '}' +
+            lightWidgetStyles(':root[data-bs-theme="light"]');
         document.head.appendChild(style);
     }
 

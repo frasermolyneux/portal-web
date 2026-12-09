@@ -10,9 +10,10 @@
 }
 
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - XI Portal</title>
@@ -38,6 +39,7 @@
 
 <body>
     <main class="container py-5">
+        <div class="d-flex justify-content-end mb-3"><partial name="_ThemePicker" /></div>
         <div class="row justify-content-center">
             <div class="col-md-8 col-lg-6">
                 <div class="ibox">

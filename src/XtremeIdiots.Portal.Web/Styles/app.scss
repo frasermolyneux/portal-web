@@ -40,6 +40,7 @@
 @use 'components/sticky-footer';
 
 // 6. Features - Page-specific styles
+@use 'features/home';
 @use 'features/admin-actions';
 @use 'features/players';
 @use 'features/chatlog';
@@ -61,3 +62,4 @@
 // 7. Vendor - Third-party library overrides
 @use 'vendor/bootstrap-overrides';
 @use 'vendor/datatable-overrides';
+@use 'vendor/theme-overrides';

@@ -6,6 +6,7 @@
 <html lang="en">
 
 <head>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
     <!-- Global site tag (gtag.js) - Google Analytics -->
     @{
         var analyticsId = Configuration["Google:AnalyticsId"];
@@ -67,6 +68,7 @@
 
 <body>
 
+    <a class="skip-to-main" href="#page-wrapper">Skip to main content</a>
     <!-- Top Navbar -->
     <partial name="_TopNavbar" />
     
@@ -74,7 +76,7 @@
     <partial name="_Navigation" />
 
     <!-- Main Content -->
-    <main id="page-wrapper" class="@Html.PageClass() gray-bg @ViewBag.SpecialClass">
+    <main id="page-wrapper" tabindex="-1" class="@Html.PageClass() gray-bg @ViewBag.SpecialClass">
         <div policy="@AuthPolicies.GameServers_Admin_SiegeMode" policy-resource="@PotentialAccessProbe.Instance"
              id="siege-banner" data-url="@Url.Action("Banner", "SiegeMode")"></div>
         <div class="animated fadeInRight alerts-container">

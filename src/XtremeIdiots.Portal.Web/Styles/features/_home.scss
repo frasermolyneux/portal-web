@@ -1,0 +1,33 @@
+.landing-page {
+    padding-block: 2rem;
+
+    .navy-line {
+        width: 2.5rem;
+        height: .2rem;
+        margin: 0 auto 1rem;
+        background: var(--xi-link);
+        border-radius: 1rem;
+    }
+
+    h1 { font-weight: 650; letter-spacing: -.025em; }
+    h2 { font-weight: 600; }
+    p { color: var(--xi-muted); }
+    .features-icon { font-size: 2rem; color: var(--xi-link); }
+    .navy { color: var(--xi-link); }
+    .navy-link { font-weight: 600; }
+}
+
+#homeServerBanners {
+    padding: 1rem;
+    border: 1px solid var(--xi-border);
+    border-radius: .6rem;
+    background: var(--xi-surface);
+    box-shadow: var(--xi-shadow);
+}
+
+#homeServerBanners img { max-width: 100%; height: auto; }
+
+@media (max-width: 767.98px) {
+    .landing-page { padding-block: 1.25rem; }
+    #homeServerBanners { margin-block: 1rem; }
+}

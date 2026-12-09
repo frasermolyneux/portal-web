@@ -1,58 +1,36 @@
-﻿@model int
-
+@model int
 @{
-    ViewData["Title"] = "oops...";
+    ViewData["Title"] = "Error";
     Layout = null;
 }
-
-<style type="text/css">
-    * { transition: all 0.6s; }
-
-    html { height: 100%; }
-
-    body {
-        color: #888;
-        font-family: 'Lato', sans-serif;
-        margin: 0;
-    }
-
-    #main {
-        display: table;
-        height: 100vh;
-        text-align: center;
-        width: 100%;
-    }
-
-    .fof {
-        display: table-cell;
-        vertical-align: middle;
-    }
-
-    .fof h1 {
-        animation: type .5s alternate infinite;
-        display: inline-block;
-        font-size: 50px;
-        padding-right: 12px;
-    }
-
-    
-    @@keyframes type {
-        from { box-shadow: inset -3px 0 0 #888; }
-
-        to { box-shadow: inset -3px 0 0 transparent; }
-    }
-</style>
-
-
-<div id="main">
-    <div class="fof">
-        <h1>Error @Model</h1>
-        <h2>Something has gone wrong processing your request, return home by clicking <a asp-controller="Home" asp-action="Index">here.</a></h2>
-
-        @if (Model == 401)
-        {
-            <h2>You attempted to access a resource of which you have no permission to - if you believe this is incorrect contact Sitting-Duc.</h2>
-        }
-
-    </div>
-</div>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Error @Model - XI Portal</title>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+</head>
+<body>
+    <main class="container py-5">
+        <div class="d-flex justify-content-end mb-3"><partial name="_ThemePicker" /></div>
+        <div class="row justify-content-center">
+            <div class="col-md-8 col-lg-6">
+                <div class="ibox">
+                    <div class="ibox-title"><h5>Error @Model</h5></div>
+                    <div class="ibox-content">
+                        <p>Something went wrong while processing your request.</p>
+                        @if (Model == 401)
+                        {
+                            <p>You do not have permission to access this resource. If you believe this is incorrect, contact Sitting-Duc.</p>
+                        }
+                        <a class="btn btn-primary" asp-controller="Home" asp-action="Index">Return home</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</body>
+</html>

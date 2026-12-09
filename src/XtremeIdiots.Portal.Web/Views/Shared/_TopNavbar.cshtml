@@ -14,11 +14,14 @@
             var assemblyVersion = entryAssembly?.GetName().Version?.ToString() ?? "unknown";
         }
         <span class="navbar-text d-none d-md-inline me-auto">
-            <i class="fa-solid fa-fw fa-house" aria-hidden="true"></i> Welcome to the XI Portal
+            <i class="fa-solid fa-fw fa-house" aria-hidden="true"></i> XI Portal <span class="text-muted">/ Control Centre</span>
             <span class="text-muted" style="font-size: 0.75rem; margin-left: 4px;" title="Full: @informationalVersion&#10;Assembly: @assemblyVersion">v@(buildVersion)</span>
         </span>
 
         <ul class="navbar-nav ms-auto">
+            <li class="nav-item d-flex align-items-center">
+                <partial name="_ThemePicker" />
+            </li>
             @if (SignInManager.IsSignedIn(User))
             {
                 <li class="nav-item dropdown" id="notificationBell">

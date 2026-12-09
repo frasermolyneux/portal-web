@@ -18,6 +18,68 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.ServerAdmin;
 [Trait("Category", "Browser")]
 public sealed class OverviewPanelTests
 {
+    [Fact]
+    public async Task GoogleOverviewChartRedrawsForThemeWithoutLosingSelection()
+    {
+        await using var browser = await BrowserFixture.CreateAsync();
+        await browser.Page.GotoAsync(new Uri(browser.Host.BaseAddress, "/Identity/Login").AbsoluteUri);
+        await browser.Page.EvaluateAsync("""
+            () => {
+                const container = document.createElement('div');
+                container.dataset.overviewChart = 'players';
+                container.innerHTML = '<span data-chart-data>{"playerCounts":[{"timestamp":"2026-01-01T00:00:00Z","playerCount":7}]}</span>';
+                document.body.append(container);
+                const timeline = document.createElement('div');
+                timeline.dataset.overviewChart = 'timeline';
+                timeline.innerHTML = '<span data-chart-data>{"mapTimeline":[]}</span>';
+                document.body.append(timeline);
+                function Chart() { this.selection = []; this.drawCount = 0; window.testOverviewChart = this; }
+                Chart.prototype.getSelection = function () { return this.selection; };
+                Chart.prototype.setSelection = function (selection) { this.selection = selection; };
+                Chart.prototype.draw = function (data, options) {
+                    this.drawCount++;
+                    this.options = options;
+                    if (this.ready) { const ready = this.ready; this.ready = null; ready(); }
+                };
+                function Timeline() { this.drawCount = 0; window.testTimeline = this; }
+                Timeline.prototype.getSelection = function () { return []; };
+                Timeline.prototype.draw = function () { this.drawCount++; };
+                window.google = {
+                    charts: { load() {}, setOnLoadCallback(callback) { callback(); } },
+                    visualization: {
+                        DataTable: function () { this.addColumn = () => {}; this.addRows = () => {}; },
+                        LineChart: Chart,
+                        Timeline: Timeline,
+                        events: { addOneTimeListener(chart, name, callback) { chart.ready = callback; } }
+                    }
+                };
+            }
+            """);
+        await browser.Page.AddScriptTagAsync(new() { Url = new Uri(browser.Host.BaseAddress, "/js/overview-panels.js").AbsoluteUri });
+        await browser.Page.EvaluateAsync("document.dispatchEvent(new Event('shown.bs.tab'))");
+        Assert.Equal(1, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.drawCount"));
+        await browser.Page.EvaluateAsync("window.testOverviewChart.setSelection([{ row: 0 }])");
+        await browser.Page.GetByLabel("Theme").SelectOptionAsync("dark");
+        Assert.Equal(2, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.drawCount"));
+        Assert.Equal(2, await browser.Page.EvaluateAsync<int>("window.testTimeline.drawCount"));
+        Assert.Equal(0, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.getSelection()[0].row"));
+        Assert.Equal("#19262e", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.backgroundColor"));
+
+        await browser.Page.EvaluateAsync("document.querySelector('[data-overview-chart]').style.display = 'none'");
+        await browser.Page.GetByLabel("Theme").SelectOptionAsync("light");
+        Assert.Equal(2, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.drawCount"));
+        await browser.Page.EvaluateAsync("""
+            () => {
+                document.querySelector('[data-overview-chart]').style.display = '';
+                document.dispatchEvent(new Event('shown.bs.tab'));
+            }
+            """);
+        Assert.Equal(3, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.drawCount"));
+        Assert.Equal(0, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.getSelection()[0].row"));
+        Assert.NotEqual("#19262e", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.backgroundColor"));
+        browser.AssertNoBrowserErrors();
+    }
+
     [Theory]
     [InlineData("data")]
     [InlineData("empty")]
@@ -113,6 +175,13 @@ public sealed class OverviewPanelTests
         await Assertions.Expect(browser.Page.Locator("#server-live")).ToContainTextAsync("Live status has not been observed.");
         await Assertions.Expect(browser.Page.Locator("#server-maps")).ToContainTextAsync("No data");
         Assert.Equal(7, await browser.Page.EvaluateAsync<int>("Chart.getChart('server-trend').data.datasets[0].data[0]"));
+        Assert.Equal(5, requests.Count);
+        await browser.Page.GetByLabel("Theme").SelectOptionAsync("light");
+        var lightChartColor = await browser.Page.EvaluateAsync<string>("Chart.getChart('server-trend').data.datasets[0].borderColor");
+        await browser.Page.GetByLabel("Theme").SelectOptionAsync("dark");
+        await Assertions.Expect(browser.Page.Locator("html")).ToHaveAttributeAsync("data-bs-theme", "dark");
+        Assert.Equal(7, await browser.Page.EvaluateAsync<int>("Chart.getChart('server-trend').data.datasets[0].data[0]"));
+        Assert.NotEqual(lightChartColor, await browser.Page.EvaluateAsync<string>("Chart.getChart('server-trend').data.datasets[0].borderColor"));
         Assert.Equal(5, requests.Count);
         Assert.DoesNotContain(requests, url => url.Contains("/overview", StringComparison.Ordinal));
         Assert.Contains(requests, url => url.Contains("compareMode=None", StringComparison.Ordinal));

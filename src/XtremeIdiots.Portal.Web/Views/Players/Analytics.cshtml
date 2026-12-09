@@ -24,14 +24,15 @@
         <div class="col-sm-12">
 
             <div class="ibox">
-                <div class="mb-3" id="data_1">
+                <div class="ibox-title"><h5>Analytics date range</h5></div>
+                <div class="ibox-content" id="data_1">
+                    <label class="form-label" for="filterDate">Select the cutoff date for analytics</label>
                     <div class="input-group date">
                         <span class="input-group-text">
                             <i class="fa-solid fa-fw fa-calendar"></i>
                         </span><input readonly="readonly" id="filterDate" type="text" class="form-control"
-                            value="@filterRange.ToString("yyyy-MM-dd")">>
+                            value="@filterRange.ToString("yyyy-MM-dd")">
                     </div>
-                    <label class="font-normal">Select the cutoff date for analytics</label>
                 </div>
             </div>
 
@@ -96,6 +97,38 @@
 
     <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
     <script type="text/javascript">
+        var playerCharts = new Map();
+
+        function paintPlayerChart(entry) {
+            var styles = getComputedStyle(document.documentElement);
+            var text = styles.getPropertyValue('--xi-chart-text').trim();
+            var options = Object.assign({}, entry.options, {
+                backgroundColor: styles.getPropertyValue('--xi-surface').trim(),
+                titleTextStyle: { color: text },
+                legend: { textStyle: { color: text } },
+                hAxis: Object.assign({}, entry.options.hAxis, { textStyle: { color: text } }),
+                vAxis: Object.assign({}, entry.options.vAxis, { textStyle: { color: text } })
+            });
+            if (entry.drawn) {
+                var selection = entry.chart.getSelection();
+                google.visualization.events.addOneTimeListener(entry.chart, 'ready', function () {
+                    entry.chart.setSelection(selection);
+                });
+            }
+            entry.chart.draw(entry.data, options);
+            entry.drawn = true;
+        }
+
+        function showPlayerChart(id, data, options) {
+            var entry = { chart: new google.visualization.LineChart(document.getElementById(id)),
+                data: data, options: options };
+            playerCharts.set(id, entry);
+            paintPlayerChart(entry);
+        }
+
+        document.addEventListener('portal:themechange', function () {
+            playerCharts.forEach(paintPlayerChart);
+        });
 
         google.charts.load('current', { 'packages': ['corechart'] });
         google.charts.setOnLoadCallback(drawPlayersPerGameChart);
@@ -108,8 +141,6 @@
 
             $.getJSON("/Players/GetNewDailyPlayersPerGameJson?cutoff=" + cutoff,
                 function (jsonData) {
-
-                    console.log(jsonData);
 
                     var data = new google.visualization.DataTable();
                     data.addColumn('date', 'Date');
@@ -151,8 +182,7 @@
                         }
                     };
 
-                    var chart = new google.visualization.LineChart(document.getElementById('PlayersPerGameAnalytics'));
-                    chart.draw(data, options);
+                    showPlayerChart('PlayersPerGameAnalytics', data, options);
                 });
         }
 
@@ -203,8 +233,7 @@
                         }
                     };
 
-                    var chart = new google.visualization.LineChart(document.getElementById('PlayersDropOffPerGameAnalytics'));
-                    chart.draw(data, options);
+                    showPlayerChart('PlayersDropOffPerGameAnalytics', data, options);
                 });
         }
 
@@ -244,8 +273,7 @@
                         }
                     };
 
-                    var chart = new google.visualization.LineChart(document.getElementById('PlayersAnalytics'));
-                    chart.draw(data, options);
+                    showPlayerChart('PlayersAnalytics', data, options);
                 });
         }
 
