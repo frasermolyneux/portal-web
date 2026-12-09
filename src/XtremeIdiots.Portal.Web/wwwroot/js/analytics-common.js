@@ -4,6 +4,7 @@
     'use strict';
 
     const PALETTE = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#17becf'];
+    const DARK_PALETTE = ['#83baff', '#ffc083', '#8be5a0', '#ff9494', '#cfb0ff', '#dcb6a6', '#f3a5de', '#7de1e7'];
     const MAX_COMPARISON_LINES = 3; // plus the current series = 4 lines max
 
     function browserTimezone() {
@@ -75,8 +76,33 @@
     }
 
     function color(i) {
-        return PALETTE[i % PALETTE.length];
+        const palette = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? DARK_PALETTE : PALETTE;
+        return palette[i % palette.length];
     }
+
+    document.addEventListener('portal:themechange', function () {
+        if (!window.Chart) return;
+        Object.values(Chart.instances).forEach(function (chart) {
+            let changed = false;
+            chart.data.datasets.forEach(function (dataset) {
+                if (!dataset.portalColors) return;
+                const spec = dataset.portalColors;
+                const colors = spec.indexes.map(color);
+                dataset.borderColor = colors.map(function (value) {
+                    return spec.borderAlpha == null ? value : hexToRgba(value, spec.borderAlpha);
+                });
+                dataset.backgroundColor = colors.map(function (value) {
+                    return spec.backgroundAlpha == null ? 'transparent' : hexToRgba(value, spec.backgroundAlpha);
+                });
+                if (spec.single) {
+                    dataset.borderColor = dataset.borderColor[0];
+                    dataset.backgroundColor = dataset.backgroundColor[0];
+                }
+                changed = true;
+            });
+            if (changed) chart.update('none');
+        });
+    });
 
     function escapeHtml(value) {
         if (value === undefined || value === null) {
@@ -185,6 +211,7 @@
                 data: data,
                 borderColor: color(i),
                 backgroundColor: hexToRgba(color(i), 0.12),
+                portalColors: { indexes: [i], single: true, backgroundAlpha: 0.12 },
                 borderWidth: 2.5,
                 tension: 0.2,
                 fill: false,
@@ -200,6 +227,7 @@
                 data: data,
                 borderColor: hexToRgba(color(i), 0.55),
                 backgroundColor: 'transparent',
+                portalColors: { indexes: [i], single: true, borderAlpha: 0.55 },
                 borderWidth: 1.5,
                 borderDash: [6, 4],
                 tension: 0.2,
@@ -256,6 +284,7 @@
                     data: data,
                     backgroundColor: labels.map(function (_, i) { return hexToRgba(color(opts.singleColor ? 0 : i), 0.6); }),
                     borderColor: labels.map(function (_, i) { return color(opts.singleColor ? 0 : i); }),
+                    portalColors: { indexes: labels.map(function (_, i) { return opts.singleColor ? 0 : i; }), backgroundAlpha: 0.6 },
                     borderWidth: 1
                 }]
             },

@@ -2,6 +2,14 @@
 
 This document defines the canonical UI patterns for the XtremeIdiots Portal. All views must follow these standards to ensure visual consistency across the site.
 
+## Themes and color
+
+The shared shell and standalone sign-in and error pages support System, Light and Dark. System follows the operating-system preference; an explicit choice is stored locally when storage is available. Use semantic `--xi-page`, `--xi-surface`, `--xi-surface-raised`, `--xi-ink`, `--xi-muted` and `--xi-border` variables instead of fixed surface and text colors. Check contrast and focus visibility in both modes.
+
+The embedded forum notification widget follows its host's `data-bs-theme` when present, otherwise the system color scheme; it must not change the host page's theme or storage.
+
+Capability accents describe the area being displayed, not the current user's role or permissions. Do not recolor public resources based on a visitor's role. Authorization policies remain authoritative, including resource-scoped grants and ownership. Keep capability colors distinct from action, status, chart and player-name colors. Theme changes should update existing charts without fetching data again or resetting selections.
+
 ## Page Structure
 
 Every page follows this wrapper structure:

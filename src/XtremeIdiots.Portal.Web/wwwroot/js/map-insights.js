@@ -4,6 +4,7 @@
     if (!root) return;
     const el = id => document.getElementById(id);
     const charts = [];
+    const chartColor = token => getComputedStyle(document.documentElement).getPropertyValue(token).trim();
     let data, generation = 0;
     const number = value => new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(value);
     const node = (tag, text, className) => {
@@ -67,11 +68,11 @@
         }
         el('insightsResults').hidden = false;
         chart('insightsVolume', data.mostVoted.map(name), [
-            { label: 'Likes', data: data.mostVoted.map(map => map.likes), backgroundColor: '#16826c' },
-            { label: 'Dislikes', data: data.mostVoted.map(map => map.dislikes), backgroundColor: '#d34a4a' }
+            { label: 'Likes', data: data.mostVoted.map(map => map.likes), backgroundColor: () => chartColor('--xi-chart-positive') },
+            { label: 'Dislikes', data: data.mostVoted.map(map => map.dislikes), backgroundColor: () => chartColor('--xi-chart-negative') }
         ]);
         chart('insightsApproval', data.popular.map(name), [
-            { label: 'Approval (%)', data: data.popular.map(map => map.approval), backgroundColor: '#2274a5' }
+            { label: 'Approval (%)', data: data.popular.map(map => map.approval), backgroundColor: () => chartColor('--xi-chart-neutral') }
         ], true);
         rankings();
     }

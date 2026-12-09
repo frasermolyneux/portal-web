@@ -1,5 +1,36 @@
 (function () {
     'use strict';
+    var renderedCharts = new Map();
+
+    function chartOptions(timeline) {
+        var styles = getComputedStyle(document.documentElement);
+        var text = styles.getPropertyValue('--xi-chart-text').trim();
+        var grid = styles.getPropertyValue('--xi-chart-grid').trim();
+        var background = styles.getPropertyValue('--xi-surface').trim();
+        return timeline
+            ? { backgroundColor: background, timeline: { rowLabelStyle: { color: text }, barLabelStyle: { color: '#17242b' } } }
+            : { title: 'Player Count (Last 48 hours)', curveType: 'function', legend: { position: 'bottom', textStyle: { color: text } }, height: 300,
+                backgroundColor: background, titleTextStyle: { color: text }, hAxis: { textStyle: { color: text }, gridlines: { color: grid } },
+                vAxis: { textStyle: { color: text }, gridlines: { color: grid } }, colors: ['#38a88f'] };
+    }
+
+    function redraw(entry) {
+        if (entry.drawn) {
+            var selection = entry.chart.getSelection();
+            google.visualization.events.addOneTimeListener(entry.chart, 'ready', function () {
+                entry.chart.setSelection(selection);
+            });
+        }
+        entry.chart.draw(entry.data, chartOptions(entry.timeline));
+        entry.drawn = true;
+    }
+
+    document.addEventListener('portal:themechange', function () {
+        renderedCharts.forEach(function (entry, container) {
+            if (!container.isConnected) renderedCharts.delete(container);
+            else redraw(entry);
+        });
+    });
 
     function utcDate(value) {
         return new Date(/[zZ]$|[+-]\d\d:\d\d$/.test(value) ? value : value + 'Z');
@@ -7,6 +38,9 @@
 
     function drawCharts(root) {
         if (!window.google || !google.charts) return;
+        renderedCharts.forEach(function (entry, container) {
+            if (!container.isConnected) renderedCharts.delete(container);
+        });
         var charts = root.querySelectorAll('[data-overview-chart]');
         if (!charts.length) return;
         google.charts.load('current', { packages: ['corechart', 'timeline'] });
@@ -24,7 +58,6 @@
                         return [point.mapName, utcDate(point.start), utcDate(point.end)];
                     }));
                     chart = new google.visualization.Timeline(container);
-                    chart.draw(data);
                 } else {
                     data.addColumn('datetime', 'Timestamp');
                     data.addColumn('number', 'Player Count');
@@ -32,8 +65,10 @@
                         return [utcDate(point.timestamp), point.playerCount];
                     }));
                     chart = new google.visualization.LineChart(container);
-                    chart.draw(data, { title: 'Player Count (Last 48 hours)', curveType: 'function', legend: { position: 'bottom' }, height: 300 });
                 }
+                var entry = { chart: chart, data: data, timeline: container.dataset.overviewChart === 'timeline' };
+                renderedCharts.set(container, entry);
+                redraw(entry);
                 container.dataset.drawn = 'true';
             });
         });

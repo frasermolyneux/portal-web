@@ -340,6 +340,37 @@ public sealed class AsyncDataTests
         fixture.AssertNoBrowserErrors();
     }
 
+    [Fact]
+    public async Task ForumWidgetFollowsHostThemeWithoutReloadingNotifications()
+    {
+        await using var fixture = await BrowserFixture.CreateAsync();
+        var page = fixture.Page;
+        var reads = 0;
+        await page.RouteAsync("**/api/external/notifications?*", route =>
+        {
+            Interlocked.Increment(ref reads);
+            return route.FulfillAsync(new() { ContentType = "application/json", Body = """{"authenticated":false,"notifications":[]}""" });
+        });
+        await page.GotoAsync(new Uri(fixture.Host.BaseAddress, "/Identity/Login").AbsoluteUri);
+        await page.EvaluateAsync("""
+            () => {
+                const host = document.createElement('div');
+                host.id = 'portal-notifications-widget';
+                host.dataset.portalUrl = window.location.origin;
+                document.body.append(host);
+            }
+            """);
+        await page.AddScriptTagAsync(new() { Url = new Uri(fixture.Host.BaseAddress, "/js/forum-widget.js").AbsoluteUri });
+        var widget = page.Locator(".xi-portal-widget");
+        await Assertions.Expect(widget).ToBeVisibleAsync();
+        await page.GetByLabel("Theme").SelectOptionAsync("light");
+        await Assertions.Expect(widget).ToHaveCSSAsync("background-color", "rgb(255, 255, 255)");
+        await page.GetByLabel("Theme").SelectOptionAsync("dark");
+        await Assertions.Expect(widget).ToHaveCSSAsync("background-color", "rgb(38, 38, 38)");
+        Assert.Equal(1, Volatile.Read(ref reads));
+        fixture.AssertNoBrowserErrors();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

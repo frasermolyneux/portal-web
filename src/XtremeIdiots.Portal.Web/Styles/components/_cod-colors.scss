@@ -40,7 +40,7 @@
 
 .cod-color-7 {
     color: var(--cod-color-7);
-    text-shadow: 0 0 1px rgba(0, 0, 0, 0.4);
+    text-shadow: 0 0 2px #243441, 0 0 1px #243441;
 }
 
 .cod-color-8 {
@@ -67,6 +67,16 @@ a:has(> span[class^="cod-color-"]) {
 // welcome messages, broadcasts, and chat commands (global + game server settings) so every
 // location that previews Call of Duty messages renders identically.
 .cod-message-preview {
+    --cod-color-0: #bdc9ce;
+    --cod-color-1: #ff8b8b;
+    --cod-color-2: #8be5a0;
+    --cod-color-3: #edda78;
+    --cod-color-4: #a6c4ff;
+    --cod-color-5: #7de1e7;
+    --cod-color-6: #f0adf0;
+    --cod-color-7: #fff;
+    --cod-color-8: #ffc084;
+    --cod-color-9: #b5c3c9;
     min-height: 2.25rem;
     padding: 0.5rem 0.75rem;
     border-radius: 0.375rem;
