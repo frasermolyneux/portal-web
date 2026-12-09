@@ -975,7 +975,7 @@ public sealed class ForumIntegrationHttpTests
     }
 
     [Theory]
-    [InlineData(TestPrincipalProfiles.GameAdmin, true, true, true)]
+    [InlineData(TestPrincipalProfiles.GameAdmin, true, true, false)]
     [InlineData(TestPrincipalProfiles.Cod4xLifecycleManager, true, false, false)]
     public async Task ServerAdmin_UsesDestinationPoliciesForEachAction(string profile, bool chat4, bool maps4, bool chat5)
     {
