@@ -29,6 +29,10 @@ public sealed class OverviewPanelTests
                 container.dataset.overviewChart = 'players';
                 container.innerHTML = '<span data-chart-data>{"playerCounts":[{"timestamp":"2026-01-01T00:00:00Z","playerCount":7}]}</span>';
                 document.body.append(container);
+                const timeline = document.createElement('div');
+                timeline.dataset.overviewChart = 'timeline';
+                timeline.innerHTML = '<span data-chart-data>{"mapTimeline":[]}</span>';
+                document.body.append(timeline);
                 function Chart() { this.selection = []; this.drawCount = 0; window.testOverviewChart = this; }
                 Chart.prototype.getSelection = function () { return this.selection; };
                 Chart.prototype.setSelection = function (selection) { this.selection = selection; };
@@ -37,11 +41,15 @@ public sealed class OverviewPanelTests
                     this.options = options;
                     if (this.ready) { const ready = this.ready; this.ready = null; ready(); }
                 };
+                function Timeline() { this.drawCount = 0; window.testTimeline = this; }
+                Timeline.prototype.getSelection = function () { return []; };
+                Timeline.prototype.draw = function () { this.drawCount++; };
                 window.google = {
                     charts: { load() {}, setOnLoadCallback(callback) { callback(); } },
                     visualization: {
                         DataTable: function () { this.addColumn = () => {}; this.addRows = () => {}; },
                         LineChart: Chart,
+                        Timeline: Timeline,
                         events: { addOneTimeListener(chart, name, callback) { chart.ready = callback; } }
                     }
                 };
@@ -53,6 +61,7 @@ public sealed class OverviewPanelTests
         await browser.Page.EvaluateAsync("window.testOverviewChart.setSelection([{ row: 0 }])");
         await browser.Page.GetByLabel("Theme").SelectOptionAsync("dark");
         Assert.Equal(2, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.drawCount"));
+        Assert.Equal(2, await browser.Page.EvaluateAsync<int>("window.testTimeline.drawCount"));
         Assert.Equal(0, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.getSelection()[0].row"));
         Assert.Equal("#19262e", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.backgroundColor"));
 

@@ -15,7 +15,7 @@
     }
 
     function redraw(entry) {
-        if (entry.drawn) {
+        if (entry.drawn && typeof entry.chart.getSelection === 'function' && typeof entry.chart.setSelection === 'function') {
             var selection = entry.chart.getSelection();
             google.visualization.events.addOneTimeListener(entry.chart, 'ready', function () {
                 entry.chart.setSelection(selection);
