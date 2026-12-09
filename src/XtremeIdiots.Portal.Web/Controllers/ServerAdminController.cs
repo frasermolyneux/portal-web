@@ -3053,41 +3053,36 @@ public class ServerAdminController(
     }
 
     [HttpGet]
-    [Authorize(Policy = AuthPolicies.ChatLog_ReadServer)]
     public async Task<IActionResult> ChatLogPermaLink(Guid id, CancellationToken cancellationToken = default)
     {
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var chatMessageApiResponse = await repositoryApiClient.ChatMessages.V1.GetChatMessage(id, cancellationToken).ConfigureAwait(false);
 
-            if (chatMessageApiResponse.IsNotFound || chatMessageApiResponse.Result?.Data is null)
+            if (chatMessageApiResponse.IsNotFound || chatMessageApiResponse.Result?.Data?.GameServer is null)
             {
                 Logger.LogWarning("Chat message {MessageId} not found when accessing permalink", id);
                 return NotFound();
             }
 
             var chatMessage = chatMessageApiResponse.Result.Data;
-            if (chatMessage.GameServer is not null)
-            {
-                var authResult = await CheckAuthorizationAsync(
-                    authorizationService,
-                    chatMessage.GameServer.GameType,
-                    AuthPolicies.ChatLog_ReadServer,
-                    nameof(ChatLogPermaLink),
-                    "ChatMessage",
-                    $"MessageId:{id},GameType:{chatMessage.GameServer.GameType}",
-                    chatMessage).ConfigureAwait(false);
+            var authResult = await CheckAuthorizationAsync(
+                authorizationService,
+                chatMessage.GameServer.GameType,
+                AuthPolicies.ChatLog_ReadServer,
+                nameof(ChatLogPermaLink),
+                "ChatMessage",
+                $"MessageId:{id},GameType:{chatMessage.GameServer.GameType}",
+                chatMessage).ConfigureAwait(false);
 
-                if (authResult is not null)
-                    return authResult;
-            }
+            if (authResult is not null)
+                return authResult;
 
             return View(chatMessage);
         }, nameof(ChatLogPermaLink)).ConfigureAwait(false);
     }
 
     [HttpPost]
-    [Authorize(Policy = AuthPolicies.ChatLog_Lock)]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleChatMessageLock(Guid id, CancellationToken cancellationToken = default)
     {
