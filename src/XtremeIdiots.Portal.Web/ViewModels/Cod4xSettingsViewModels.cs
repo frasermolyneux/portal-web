@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
@@ -8,12 +9,6 @@ namespace XtremeIdiots.Portal.Web.ViewModels;
 
 public static class Cod4xSettingsViewModelHelpers
 {
-    private readonly static IReadOnlyDictionary<string, int> extendedManagedCommandMinPowerDefaults =
-        new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["portalpluginhealth"] = 98
-        };
-
     private readonly static JsonSerializerOptions editorJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -28,22 +23,11 @@ public static class Cod4xSettingsViewModelHelpers
 
     public static List<Cod4xCommandViewModel> CreateDefaultCommands()
     {
-        var commandDefaults = new Dictionary<string, int>(
-            Cod4xCommandSettingsConstants.BuiltInCommandMinPowerDefaults,
-            StringComparer.OrdinalIgnoreCase);
-
-        foreach (var extendedCommand in extendedManagedCommandMinPowerDefaults)
-        {
-            commandDefaults.TryAdd(extendedCommand.Key, extendedCommand.Value);
-        }
-
         return
         [
-            .. commandDefaults.Select(static command => new Cod4xCommandViewModel
+            .. Cod4xCommandCatalogueV1.Commands.Select(static command => new Cod4xCommandViewModel
             {
-                Name = command.Key,
-                Enabled = true,
-                MinPower = command.Value
+                Name = command.Name
             })
         ];
     }
@@ -71,19 +55,24 @@ public static class Cod4xSettingsViewModelHelpers
 
             if (settings.Enabled.HasValue)
             {
-                command.Enabled = settings.Enabled.Value;
+                command.Enabled = settings.Enabled;
             }
 
             if (settings.MinPower.HasValue)
             {
-                command.MinPower = settings.MinPower.Value;
+                command.MinPower = settings.MinPower;
             }
         }
     }
 
-    public static Dictionary<string, Cod4xCommandSettingsEntry> BuildCommandDictionary(IEnumerable<Cod4xCommandViewModel>? commands)
+    public static Dictionary<string, Cod4xCommandSettingsEntry> BuildCommandDictionary(
+        IEnumerable<Cod4xCommandViewModel>? commands,
+        IReadOnlyDictionary<string, Cod4xCommandSettingsEntry>? savedCommands = null)
     {
         var output = new Dictionary<string, Cod4xCommandSettingsEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, entry) in savedCommands ?? new Dictionary<string, Cod4xCommandSettingsEntry>())
+            output[name] = entry;
+
         if (commands is null)
         {
             return output;
@@ -96,11 +85,28 @@ public static class Cod4xSettingsViewModelHelpers
                 continue;
             }
 
-            var canonicalName = ResolveCanonicalCommandName(command.Name);
+            var definition = Cod4xCommandCatalogueV1.Find(command.Name);
+            if (definition is null || definition.Provider == Cod4xCommandProvider.ExternalUnverified)
+                continue;
+
+            var canonicalName = definition.Name;
+            var existingKey = output.Keys.FirstOrDefault(name =>
+                string.Equals(ResolveCanonicalCommandName(name), canonicalName, StringComparison.OrdinalIgnoreCase));
+            Cod4xCommandSettingsEntry? existing = null;
+            if (existingKey is not null)
+            {
+                existing = output[existingKey];
+                output.Remove(existingKey);
+            }
+
+            if (command.Enabled is null && command.MinPower is null && existing?.ExtensionData is not { Count: > 0 })
+                continue;
+
             output[canonicalName] = new Cod4xCommandSettingsEntry
             {
                 Enabled = command.Enabled,
-                MinPower = command.MinPower
+                MinPower = command.MinPower,
+                ExtensionData = existing?.ExtensionData
             };
         }
 
@@ -291,9 +297,56 @@ public static class Cod4xSettingsViewModelHelpers
     public static string ResolveCanonicalCommandName(string? commandName)
     {
         var normalizedName = commandName?.Trim() ?? string.Empty;
-        return Cod4xCommandSettingsConstants.BuiltInCommandAliases.TryGetValue(normalizedName, out var canonicalName)
-            ? canonicalName
-            : normalizedName;
+        return Cod4xCommandCatalogueV1.Find(normalizedName)?.Name ?? normalizedName;
+    }
+
+    public static string IndicativeRole(int? power) => power switch
+    {
+        null => "Not configured",
+        <= 1 => "Default",
+        <= 2 => "Active Player",
+        <= 5 => "Verified Player",
+        <= 10 => "Clan Member",
+        <= 20 => "Moderator",
+        <= 50 => "Game Admin",
+        <= 70 => "Head Admin",
+        <= 90 => "Senior Admin / Webmaster",
+        _ => "Above standard roles"
+    };
+
+    public static int? RequestedPower(Cod4xCommandDefinition definition, Cod4xCommandViewModel? global,
+        bool globalEnabled, Cod4xCommandViewModel? server = null, bool serverEnabled = false)
+    {
+        bool? enabled = definition.Provider == Cod4xCommandProvider.Native ? true : null;
+        var power = definition.Provider == Cod4xCommandProvider.Native ? definition.RegistrationMinPower : null;
+        if (globalEnabled && global is not null)
+        {
+            enabled = global.Enabled ?? enabled;
+            power = global.MinPower ?? power;
+            if (enabled == false && power is null)
+                power = Cod4xCommandSettingsConstants.MaxPower;
+        }
+
+        if (serverEnabled && server is not null)
+        {
+            enabled = server.Enabled ?? enabled;
+            power = server.MinPower ?? power;
+            if (enabled == false && power is null)
+                power = Cod4xCommandSettingsConstants.MaxPower;
+        }
+
+        return enabled == false ? Cod4xCommandSettingsConstants.MaxPower : power;
+    }
+
+    public static void RestoreUnverifiedCommands(List<Cod4xCommandViewModel> commands, Cod4xCommandSettingsDocument? saved)
+    {
+        foreach (var definition in Cod4xCommandCatalogueV1.Commands.Where(static command => command.Provider == Cod4xCommandProvider.ExternalUnverified))
+            if (!commands.Any(command => string.Equals(command.Name, definition.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                var command = new Cod4xCommandViewModel { Name = definition.Name };
+                ApplyCommandOverrides([command], saved?.Commands);
+                commands.Add(command);
+            }
     }
 }
 
@@ -302,12 +355,15 @@ public sealed class Cod4xCommandViewModel
     public string Name { get; set; } = string.Empty;
 
     [DisplayName("Enabled")]
-    public bool Enabled { get; set; } = true;
+    public bool? Enabled { get; set; }
 
     [DisplayName("Minimum Power")]
     [Range(Cod4xCommandSettingsConstants.MinPower, Cod4xCommandSettingsConstants.MaxPower,
         ErrorMessage = "Minimum power must be between 1 and 100.")]
-    public int MinPower { get; set; } = Cod4xCommandSettingsConstants.MinPower;
+    public int? MinPower { get; set; }
+
+    [ValidateNever]
+    public Cod4xCommandDefinition? Definition => Cod4xCommandCatalogueV1.Find(Name);
 }
 
 public sealed class Cod4xPowerTagMappingViewModel

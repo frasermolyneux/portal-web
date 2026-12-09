@@ -924,6 +924,19 @@ public class GlobalSettingsControllerTests
         kickCommand.Enabled = false;
         kickCommand.MinPower = 99;
 
+        model.Cod4xCommands.RemoveAll(command => command.Definition!.Provider == Cod4xCommandProvider.ExternalUnverified);
+        sut.ModelState.SetModelValue("Cod4xCommandsEnabled", "true", "true");
+        sut.ModelState.MarkFieldValid("Cod4xCommandsEnabled");
+        for (var i = 0; i < model.Cod4xCommands.Count; i++)
+        {
+            sut.ModelState.SetModelValue($"Cod4xCommands[{i}].Name", model.Cod4xCommands[i].Name, model.Cod4xCommands[i].Name);
+            sut.ModelState.SetModelValue($"Cod4xCommands[{i}].Enabled", "", "");
+            sut.ModelState.SetModelValue($"Cod4xCommands[{i}].MinPower", "", "");
+            sut.ModelState.MarkFieldValid($"Cod4xCommands[{i}].Name");
+            sut.ModelState.MarkFieldValid($"Cod4xCommands[{i}].Enabled");
+            sut.ModelState.MarkFieldValid($"Cod4xCommands[{i}].MinPower");
+        }
+
         PrepareSiegeSubmission(sut, model);
         var result = await sut.Index(model);
 

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Broadcasts;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPlugin;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xPower;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.FileTransport;
@@ -272,6 +273,13 @@ public class GameServerEditViewModel : IValidatableObject
     public bool Cod4xCommandsEnabled { get; set; }
 
     public List<Cod4xCommandViewModel> Cod4xCommands { get; set; } = Cod4xSettingsViewModelHelpers.CreateDefaultCommands();
+
+    [BindNever]
+    [ValidateNever]
+    public Cod4xCommandSettingsDocument? SavedCod4xCommands { get; set; }
+
+    [BindNever]
+    public bool Cod4xCommandsReadOnly { get; set; }
 
     // CoD4x global defaults for reference on server-level overrides
 

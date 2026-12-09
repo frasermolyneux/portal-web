@@ -13,6 +13,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.GameServers;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.RulesEngine;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Broadcasts;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.ChatCommands;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Moderation;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.RulesEngine;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.WelcomeMessages;
@@ -25,6 +26,64 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.GameServers;
 [Trait("Category", "Browser")]
 public sealed class WelcomeRulesEditorBrowserTests
 {
+    [Fact]
+    public async Task Cod4xEditor_ServerSaveRetainsInheritedAndUnknownCommands()
+    {
+        var scenario = new FileTransportScenario();
+        var serverJson = Newtonsoft.Json.Linq.JObject.FromObject(scenario.GameServer);
+        serverJson["GameType"] = "CallOfDuty4x";
+        var server = serverJson.ToObject<GameServerDto>()!;
+        Mock.Get(scenario.RepositoryClient.Object.GameServers.V1)
+            .Setup(api => api.GetGameServer(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(server)));
+        var serverConfig = JsonConvert.DeserializeObject<ConfigurationDto>(JsonConvert.SerializeObject(new
+        {
+            Namespace = Cod4xCommandSettingsConstants.Namespace,
+            Configuration = /*lang=json,strict*/ """{"enabled":true,"commands":{"kick":{"minPower":40},"custom":{"minPower":12}}}"""
+        }))!;
+        var globalConfig = JsonConvert.DeserializeObject<ConfigurationDto>(JsonConvert.SerializeObject(new
+        {
+            Namespace = Cod4xCommandSettingsConstants.Namespace,
+            Configuration = /*lang=json,strict*/ """{"enabled":true,"commands":{"kick":{"minPower":20},"map":{"minPower":50}}}"""
+        }))!;
+        Mock.Get(scenario.RepositoryClient.Object.GameServerConfigurations.V1)
+            .Setup(api => api.GetConfigurations(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConfigurationDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<ConfigurationDto>>(new CollectionModel<ConfigurationDto>([scenario.SftpConfiguration, serverConfig]))));
+        Mock.Get(scenario.RepositoryClient.Object.GlobalConfigurations.V1)
+            .Setup(api => api.GetConfigurations(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConfigurationDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<ConfigurationDto>>(new CollectionModel<ConfigurationDto>([globalConfig]))));
+        Mock.Get(scenario.RepositoryClient.Object.GameServerConfigurations.V1)
+            .Setup(api => api.DeleteConfiguration(scenario.GameServerId, It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult(HttpStatusCode.NoContent));
+        await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, services =>
+        {
+            scenario.ConfigureServices(services);
+            services.RemoveAll<IGameServerSettingsService>();
+            services.AddScoped<IGameServerSettingsService, GameServerSettingsService>();
+        });
+        var page = browser.Page;
+        var path = $"/GameServers/Edit/{scenario.GameServerId}";
+        await page.GotoAsync(new Uri(browser.Host.BaseAddress, path).AbsoluteUri);
+        await page.Locator("#cod4x-tab-btn").ClickAsync();
+        var kick = page.Locator("tr").Filter(new() { Has = page.Locator("input[aria-label='Minimum power override for kick']") });
+        await Assertions.Expect(kick).ToContainTextAsync("Effective: 40");
+        await kick.Locator("input[aria-label='Minimum power override for kick']").FillAsync("45");
+        var response = await page.RunAndWaitForResponseAsync(
+            () => page.GetByTestId("game-server-save").ClickAsync(),
+            result => result.Request.Method == "POST" && new Uri(result.Url).AbsolutePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(302, response.Status);
+        var saved = Assert.Single(scenario.UpsertedConfigurations, entry => entry.Namespace == Cod4xCommandSettingsConstants.Namespace);
+        using var document = JsonDocument.Parse(saved.Configuration);
+        var commands = document.RootElement.GetProperty("commands");
+        Assert.Equal(45, commands.GetProperty("kick").GetProperty("minPower").GetInt32());
+        Assert.Equal(12, commands.GetProperty("custom").GetProperty("minPower").GetInt32());
+        Assert.False(commands.TryGetProperty("map", out _));
+        Assert.False(commands.TryGetProperty("portalpluginhealth", out _));
+        browser.AssertNoBrowserErrors();
+    }
+
     [Theory]
     [InlineData("protected")]
     [InlineData("transition")]

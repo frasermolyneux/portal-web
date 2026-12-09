@@ -6,6 +6,7 @@ using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Configurations;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Broadcasts;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.ChatCommands;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Cod4xCommands;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Moderation;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.SiegeMode;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.VpnProtection;
@@ -45,6 +46,9 @@ public class GlobalSettingsController(
             foreach (var config in configs!)
             {
                 PopulateModelFromNamespace(model, config);
+                if (string.Equals(config.Namespace, Cod4xCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)
+                    && !Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out _))
+                    model.Cod4xCommandsReadOnly = true;
                 if (string.Equals(config.Namespace, BroadcastSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase))
                     model.BroadcastsReadOnly |= BroadcastEditorCompatibility.RequiresReadOnly(config.Configuration, global: true);
                 if (string.Equals(config.Namespace, ChatCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase))
@@ -80,6 +84,18 @@ public class GlobalSettingsController(
             var (currentConfigurations, configurationError) = await GetCurrentConfigurationsAsync(cancellationToken).ConfigureAwait(false);
             if (configurationError is not null)
                 return configurationError;
+
+            model.Cod4xCommandsReadOnly = !Cod4xCommandEditorCompatibility.HasCompleteSubmission(ModelState, model.Cod4xCommands, server: false);
+            foreach (var config in currentConfigurations!.Where(static config =>
+                string.Equals(config.Namespace, Cod4xCommandSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (Cod4xCommandEditorCompatibility.TryRead(config.Configuration, out var savedCommands))
+                    model.SavedCod4xCommands = savedCommands;
+                else
+                    model.Cod4xCommandsReadOnly = true;
+            }
+
+            Cod4xSettingsViewModelHelpers.RestoreUnverifiedCommands(model.Cod4xCommands, model.SavedCod4xCommands);
 
             var savedBroadcasts = new GlobalSettingsViewModel();
             foreach (var config in currentConfigurations!.Where(static config =>
@@ -174,6 +190,9 @@ public class GlobalSettingsController(
                 this.AddAlertSuccess("Global settings saved successfully.");
                 TrackSuccessTelemetry("GlobalSettingsUpdated", nameof(Index));
             }
+
+            if (model.Cod4xCommandsReadOnly)
+                this.AddAlertWarning("CoD4x command settings were not changed because the saved settings or submitted section could not be safely edited.");
 
             return RedirectToAction(nameof(Index));
         }, nameof(Index)).ConfigureAwait(false);
