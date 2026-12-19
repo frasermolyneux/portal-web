@@ -20,6 +20,20 @@ This document describes the current settings architecture used by `portal-web` a
 
 ## Troubleshooting Runbook
 
+### CoD4x plugin artifacts
+
+Install requests use the selected version; rollback requests use the saved
+previous known-good version. Both require a published blob for the server
+platform and include its storage account, container, blob path and Linux agent
+artifact path. Unload requests do not require artifact metadata. The portal
+checks blob existence using its own managed identity; the agent's identity must
+also have read access to the container. The configured artifact root must match
+the agent's absolute Linux root, including for Windows server artifacts.
+
+Deploy the producer and its storage configuration before enabling agent
+enforcement of mandatory blob metadata. Requests lacking this metadata will
+then be rejected by the agent.
+
 ### CoD4x command powers
 
 The editors use the shared command catalogue for descriptions, origins and
