@@ -17,7 +17,12 @@ $(document).ready(function () {
             .map(c => c.claimType)
             .filter(t => ROLE_CLAIM_TYPES.has(t)))];
         if (types.length === 0) return '';
-        return types.map(t => '<span class="badge text-bg-secondary me-1 mb-1">' + t + '</span>').join('');
+        return types.map(t => {
+            const roleClass = t === 'SeniorAdmin' || t === 'HeadAdmin' ? 'role-admin'
+                : t === 'GameAdmin' ? 'role-operations'
+                    : t === 'Moderator' ? 'role-moderation' : 'text-bg-secondary';
+            return '<span class="badge ' + roleClass + ' me-1 mb-1">' + t + '</span>';
+        }).join('');
     }
 
     function forumProfileLink(id, displayName) {

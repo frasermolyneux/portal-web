@@ -64,6 +64,7 @@ public sealed class OverviewPanelTests
         Assert.Equal(2, await browser.Page.EvaluateAsync<int>("window.testTimeline.drawCount"));
         Assert.Equal(0, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.getSelection()[0].row"));
         Assert.Equal("#19262e", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.backgroundColor"));
+        Assert.Equal("#76ddc4", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.colors[0]"));
 
         await browser.Page.EvaluateAsync("document.querySelector('[data-overview-chart]').style.display = 'none'");
         await browser.Page.GetByLabel("Theme").SelectOptionAsync("light");
@@ -77,6 +78,7 @@ public sealed class OverviewPanelTests
         Assert.Equal(3, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.drawCount"));
         Assert.Equal(0, await browser.Page.EvaluateAsync<int>("window.testOverviewChart.getSelection()[0].row"));
         Assert.NotEqual("#19262e", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.backgroundColor"));
+        Assert.Equal("#16826c", await browser.Page.EvaluateAsync<string>("window.testOverviewChart.options.colors[0]"));
         browser.AssertNoBrowserErrors();
     }
 

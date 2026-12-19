@@ -32,6 +32,62 @@ public sealed class ServerFeedSteps
             ]);
     }
 
+    [Given("a server feed with coloured chat and event items")]
+    public void GivenColouredChatAndEventItems()
+    {
+        Configure();
+        Scenario.QueueResponse(overrun: true, items:
+        [
+            ServerFeedScenario.Chat(ChatOneId, "A plain message", "^4Blue player"),
+            ServerFeedScenario.Chat(ChatTwoId, "Another message", "Plain player"),
+            ServerFeedScenario.Event(EventOneId, "PlayerConnected", /*lang=json,strict*/ """{"slot":7}"""),
+        ]);
+    }
+
+    [When("the user selects the {string} theme")]
+    public async Task WhenUserSelectsTheme(string theme)
+    {
+        await Browser.Page.GetByLabel("Theme").SelectOptionAsync(theme);
+    }
+
+    [Then("feed text and labels should have sufficient contrast")]
+    public async Task ThenFeedTextHasSufficientContrast()
+    {
+        var link = Browser.Page.Locator("[data-source='chat'] a:not(:has(.cod-colored))");
+        var linkColor = await Browser.Page.Locator("[data-source='event'] code")
+            .EvaluateAsync<string>("element => getComputedStyle(element).color");
+        await Assertions.Expect(link).ToHaveCSSAsync("color", linkColor);
+        var ratios = await Browser.Page.EvaluateAsync<Dictionary<string, double>>("""
+            () => {
+                const pairs = {
+                    chat: ['[data-source="chat"]', '[data-source="chat"]'],
+                    timestamp: ['[data-source="chat"] .text-muted', '[data-source="chat"]'],
+                    player: ['[data-source="chat"] .cod-color-4', '[data-source="chat"]'],
+                    playerLink: ['[data-source="chat"] a:not(:has(.cod-colored))', '[data-source="chat"]'],
+                    event: ['[data-source="event"] code', '[data-source="event"]'],
+                    eventTimestamp: ['[data-source="event"] .text-muted', '[data-source="event"]'],
+                    notice: ['[data-source="system"]', '[data-source="system"]'],
+                    noticeTimestamp: ['[data-source="system"] .text-muted', '[data-source="system"]'],
+                    noticeBadge: ['[data-source="system"] .badge', '[data-source="system"] .badge']
+                };
+                function luminance(value) {
+                    const channels = value.match(/\d+/g).slice(0, 3).map(Number).map(channel => {
+                        const s = channel / 255;
+                        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                    });
+                    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                }
+                return Object.fromEntries(Object.entries(pairs).map(([name, [fg, bg]]) => {
+                    const foreground = luminance(getComputedStyle(document.querySelector(fg)).color);
+                    const background = luminance(getComputedStyle(document.querySelector(bg)).backgroundColor);
+                    return [name, (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05)];
+                }));
+            }
+            """);
+        foreach (var (name, ratio) in ratios)
+            Assert.True(ratio >= 4.5, $"{name} contrast {ratio:F2} is below 4.5.");
+    }
+
     [Given("a server feed with multiple event types")]
     public void GivenMultipleEventTypes()
     {

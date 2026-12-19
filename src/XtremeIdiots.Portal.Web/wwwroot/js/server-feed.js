@@ -352,7 +352,7 @@ var ServerFeed = (function () {
             var lockedBadge = item.locked ? '<span class="badge bg-warning text-dark ms-2">Locked</span>' : '';
 
             return '' +
-                '<div class="alert alert-info alert-sm mb-1" data-source="chat">' +
+                '<div class="alert server-feed-item alert-sm mb-1" data-source="chat">' +
                 '<small class="text-muted" title="' + portalDate.formatDateTime(item.timestampUtc) + '">' + portalDate.formatDateTime(item.timestampUtc, { showRelative: true }) + '</small> ' +
                 '<span class="badge bg-primary-subtle text-primary-emphasis ms-1">Chat</span> ' +
                 '<strong>' + playerLink + '</strong>' +
@@ -365,7 +365,7 @@ var ServerFeed = (function () {
             var eventType = item.eventType || item.displayText || 'Event';
             var serverName = item.username ? '<small class="text-muted ms-1">' + escapeHtml(item.username) + '</small>' : '';
             return '' +
-                '<div class="alert alert-secondary alert-sm mb-1" data-source="event" data-event-type="' + escapeAttribute(eventType).toLowerCase() + '">' +
+                '<div class="alert server-feed-item alert-sm mb-1" data-source="event" data-event-type="' + escapeAttribute(eventType).toLowerCase() + '">' +
                 '<small class="text-muted" title="' + portalDate.formatDateTime(item.timestampUtc) + '">' + portalDate.formatDateTime(item.timestampUtc, { showRelative: true }) + '</small> ' +
                 '<span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">Event</span> ' +
                 '<strong><code>' + escapeHtml(eventType) + '</code></strong>' +
@@ -375,7 +375,7 @@ var ServerFeed = (function () {
         }
 
         return '' +
-            '<div class="alert alert-warning alert-sm mb-1" data-source="system">' +
+            '<div class="alert server-feed-item alert-sm mb-1" data-source="system">' +
             '<small class="text-muted" title="' + portalDate.formatDateTime(item.timestampUtc) + '">' + portalDate.formatDateTime(item.timestampUtc, { showRelative: true }) + '</small> ' +
             '<span class="badge bg-warning text-dark ms-1">Notice</span> ' +
             escapeHtml(item.displayText || 'System message') +

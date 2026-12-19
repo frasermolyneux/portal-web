@@ -9,6 +9,17 @@ Feature: Live server feed lifecycle
     And the feed should contain no injected image
     And the server feed browser should report no errors
 
+  Scenario Outline: Feed entries remain readable in both themes
+    Given a server feed with coloured chat and event items
+    When the user opens the server feed
+    And the user selects the "<theme>" theme
+    Then feed text and labels should have sufficient contrast
+
+    Examples:
+      | theme |
+      | light |
+      | dark  |
+
   Scenario: Event type filter narrows rendered events
     Given a server feed with multiple event types
     When the user opens the server feed

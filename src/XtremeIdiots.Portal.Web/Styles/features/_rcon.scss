@@ -5,6 +5,22 @@
 
 // RCON Viewer Feature Styles
 
+.server-feed-item {
+    --bs-alert-bg: var(--xi-surface-raised);
+    --bs-alert-color: var(--xi-ink);
+    --bs-alert-border-color: var(--xi-border);
+    --bs-alert-link-color: var(--xi-link);
+    border-inline-start: 3px solid var(--xi-role-operations);
+
+    &[data-source="event"] { border-inline-start-color: var(--xi-role-admin); }
+    &[data-source="system"] { border-inline-start-color: var(--xi-status-warning); }
+    a.alert-link { color: var(--xi-link); }
+    a.alert-link:hover { color: var(--xi-link-hover); }
+    code { color: var(--xi-link); }
+}
+
+.alert.server-feed-item .text-muted { color: var(--xi-muted) !important; }
+
 .map-card {
     width: min(90vw, 200px);
     max-width: 200px;
