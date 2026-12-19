@@ -651,14 +651,15 @@ public class ServerAdminControllerTests
     }
 
     [Theory]
-    [InlineData(GameServerPlatform.Linux, "linux", ".so")]
-    [InlineData(GameServerPlatform.Windows, "windows", ".dll")]
+    [InlineData(GameServerPlatform.Linux, "linux", ".so", "/agent/artifacts")]
+    [InlineData(GameServerPlatform.Windows, "windows", ".dll", "/agent/artifacts")]
+    [InlineData(GameServerPlatform.Linux, "linux", ".so", "/")]
     public async Task RequestCod4xPluginOperation_Rollback_QueuesPreviousVersionBlobMetadata(
-        GameServerPlatform platform, string folder, string extension)
+        GameServerPlatform platform, string folder, string extension, string root)
     {
         var serverId = Guid.NewGuid();
         ConfigureRollback(serverId, platform, "1.2.2");
-        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactRootPath"]).Returns("/agent/artifacts");
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactRootPath"]).Returns(root);
         UpsertConfigurationDto? captured = null;
         mockRepositoryApiClient.Setup(x => x.GameServerConfigurations.V1.UpsertConfiguration(
                 serverId, Cod4xPluginSettingsConstants.Namespace, It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()))
@@ -675,7 +676,7 @@ public class ServerAdminControllerTests
         var data = Assert.IsAssignableFrom<IDictionary<string, JsonElement>>(request.ExtensionData);
         var blobPath = $"releases/1.2.2/{folder}/x86/portal-cod4x-plugin{extension}";
         Assert.Equal(blobPath, data["artifactBlobPath"].GetString());
-        Assert.Equal($"/agent/artifacts/{blobPath}", data["artifactPath"].GetString());
+        Assert.Equal($"{root.TrimEnd('/')}/{blobPath}", data["artifactPath"].GetString());
         Assert.Equal("testartifacts", data["artifactStorageAccountName"].GetString());
         Assert.Equal("plugins", data["artifactContainerName"].GetString());
         Assert.Equal("1.2.2", document.RuntimeState!.PreviousKnownGoodVersion);

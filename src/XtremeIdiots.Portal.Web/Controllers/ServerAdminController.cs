@@ -1620,14 +1620,14 @@ public class ServerAdminController(
             ? DefaultCod4xPluginArtifactRoot
             : configuredRootPath;
 
-        var normalizedRoot = artifactRootPath.Trim().Replace('\\', '/').TrimEnd('/');
+        var normalizedRoot = artifactRootPath.Trim().Replace('\\', '/');
         if (!normalizedRoot.StartsWith('/') || normalizedRoot.Split('/').Any(static part => part is "." or ".."))
         {
             artifactPath = null;
             return false;
         }
 
-        artifactPath = $"{normalizedRoot}/{BuildCod4xArtifactBlobPath(targetVersion, platform)}";
+        artifactPath = $"{normalizedRoot.TrimEnd('/')}/{BuildCod4xArtifactBlobPath(targetVersion, platform)}";
         return true;
     }
 
