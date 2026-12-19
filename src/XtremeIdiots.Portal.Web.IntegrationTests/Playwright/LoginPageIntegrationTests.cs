@@ -203,10 +203,12 @@ public class LoginPageIntegrationTests
                 host.innerHTML = '<div class="admin-action-body"><span class="admin-action-text">Reason</span>' +
                     '<span class="text-danger">Ban details</span></div>' +
                     '<table class="table table-striped table-hover"><tbody>' +
-                    '<tr class="table-warning"><td><span class="plain-text">Map</span> <span class="text-warning">Duplicate rotation</span></td></tr>' +
-                    '<tr class="table-danger"><td><span class="plain-text">Map</span> <span class="text-danger">Import failed</span></td></tr>' +
-                    '<tr class="table-success"><td><span class="plain-text">Map</span> <span class="text-success">Imported</span></td></tr>' +
-                    '</tbody></table>';
+                    [['warning', 'warning'], ['danger', 'danger'], ['success', 'success'],
+                        ['info', 'danger'], ['primary', 'muted'], ['secondary', 'muted']].map(
+                        ([row, text]) => Array(2).fill('<tr class="table-' + row + '"><td>' +
+                            '<span class="plain-text">Map</span> <span class="text-' + text + '">Status</span></td></tr>').join('')
+                    ).join('') + '</tbody></table>' +
+                    '<div class="progress-detail-body bg-body-tertiary"><span>Progress</span> <span class="text-danger">Error</span></div>';
                 document.body.append(host);
             }
             """);
@@ -240,7 +242,10 @@ public class LoginPageIntegrationTests
         var card = fixture.Page.Locator(".admin-action-body");
         await AssertContrastAsync(card.Locator(".admin-action-text"), card);
         await AssertContrastAsync(card.Locator(".text-danger"), card);
-        var rows = fixture.Page.Locator("tr.table-warning, tr.table-danger, tr.table-success");
+        var progress = fixture.Page.Locator(".progress-detail-body");
+        await AssertContrastAsync(progress.Locator("span").Nth(0), progress);
+        await AssertContrastAsync(progress.Locator(".text-danger"), progress);
+        var rows = fixture.Page.Locator("tr[class^='table-']");
         for (var index = 0; index < await rows.CountAsync(); index++)
         {
             var row = rows.Nth(index);
