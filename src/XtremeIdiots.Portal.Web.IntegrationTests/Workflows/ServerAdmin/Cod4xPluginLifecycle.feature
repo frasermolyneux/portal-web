@@ -8,17 +8,29 @@ Feature: CoD4x plugin lifecycle requests
     Then an "Install" lifecycle request should be queued for version "1.2.4"
     And the lifecycle request should preserve runtime state
     And the lifecycle request should preserve plugin settings and schema
-    And the install request should contain Linux artifact metadata
+    And the lifecycle request should contain Linux artifact metadata for version "1.2.4"
     And the CoD4x lifecycle success toast should be displayed
     And all lifecycle controls should remain disabled after queueing
     And the queued lifecycle request should appear after reload
     And the install target version should be "1.2.4"
     And the CoD4x lifecycle browser should report no errors
 
-  Scenario Outline: Head admin queues a versionless lifecycle request
+  Scenario: Head admin queues a rollback request
     Given a successful CoD4x lifecycle scenario for a head admin
-    When the user requests the "<action>" lifecycle action
-    Then an "<action>" lifecycle request should be queued without a target version
+    When the user requests the "Rollback" lifecycle action
+    Then an "Rollback" lifecycle request should be queued without a target version
+    And the lifecycle request should preserve runtime state
+    And the lifecycle request should preserve plugin settings and schema
+    And the lifecycle request should contain Linux artifact metadata for version "1.2.2"
+    And the CoD4x lifecycle success toast should be displayed
+    And all lifecycle controls should remain disabled after queueing
+    And the queued lifecycle request should appear after reload
+    And the CoD4x lifecycle browser should report no errors
+
+  Scenario: Head admin queues an unload request
+    Given a successful CoD4x lifecycle scenario for a head admin
+    When the user requests the "Unload" lifecycle action
+    Then an "Unload" lifecycle request should be queued without a target version
     And the lifecycle request should preserve runtime state
     And the lifecycle request should preserve plugin settings and schema
     And the versionless lifecycle request should contain no artifact metadata
@@ -26,11 +38,6 @@ Feature: CoD4x plugin lifecycle requests
     And all lifecycle controls should remain disabled after queueing
     And the queued lifecycle request should appear after reload
     And the CoD4x lifecycle browser should report no errors
-
-    Examples:
-      | action   |
-      | Rollback |
-      | Unload   |
 
   Scenario: Game admin cannot see lifecycle controls
     Given a successful CoD4x lifecycle scenario for a game admin
@@ -67,7 +74,7 @@ Feature: CoD4x plugin lifecycle requests
     Given a CoD4x lifecycle scenario with published versions
     When the user selects published version "1.2.4" for install
     Then an "Install" lifecycle request should be queued for version "1.2.4"
-    And the install request should contain Linux artifact metadata
+    And the lifecycle request should contain Linux artifact metadata for version "1.2.4"
     And the queued lifecycle request should appear after reload
     And the install target version should be "1.2.4"
 

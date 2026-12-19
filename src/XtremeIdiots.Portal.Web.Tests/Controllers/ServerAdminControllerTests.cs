@@ -1,3 +1,6 @@
+using Azure;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using Microsoft.ApplicationInsights;
 using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.AspNetCore.Authorization;
@@ -58,7 +61,23 @@ public class ServerAdminControllerTests
     private readonly TelemetryClient telemetryClient = new(new TelemetryConfiguration());
     private readonly Mock<ILogger<ServerAdminController>> mockLogger = new();
     private readonly Mock<IConfiguration> mockConfiguration = new();
+    private readonly Mock<ICod4xArtifactClientFactory> mockArtifactClientFactory = new();
+    private readonly Mock<BlobContainerClient> mockArtifactContainer = new();
+    private readonly Mock<BlobClient> mockArtifactBlob = new();
     private readonly IAuditLogger auditLogger = new Mock<IAuditLogger>().Object;
+
+    public ServerAdminControllerTests()
+    {
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactsStorageAccountName"]).Returns("testartifacts");
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactsContainerName"]).Returns("plugins");
+        mockArtifactClientFactory.Setup(x => x.Create(It.IsAny<Uri>(), It.IsAny<string?>())).Returns(mockArtifactContainer.Object);
+        mockArtifactContainer.Setup(x => x.GetBlobClient(It.IsAny<string>())).Returns(mockArtifactBlob.Object);
+        mockArtifactContainer.Setup(x => x.GetBlobsByHierarchyAsync(
+                It.IsAny<BlobTraits>(), It.IsAny<BlobStates>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(AsyncPageable<BlobHierarchyItem>.FromPages([]));
+        mockArtifactBlob.Setup(x => x.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(true, Mock.Of<Response>()));
+    }
 
     private ServerAdminController CreateSut(ClaimsPrincipal? user = null)
     {
@@ -72,6 +91,7 @@ public class ServerAdminControllerTests
             memoryCache,
             new AdminServerRotationService(mockRepositoryApiClient.Object, mockServersApiClient.Object,
                 Mock.Of<IMapMetadataService>(), enrichmentCoordinator, Mock.Of<ILogger<AdminServerRotationService>>()),
+            mockArtifactClientFactory.Object,
             telemetryClient,
             mockLogger.Object,
             mockConfiguration.Object,
@@ -610,7 +630,8 @@ public class ServerAdminControllerTests
         Assert.Equal(JsonValueKind.String, artifactPathElement.ValueKind);
         Assert.Contains("1.2.4", artifactPathElement.GetString(), StringComparison.OrdinalIgnoreCase);
         Assert.Contains("portal-cod4x-plugin", artifactPathElement.GetString(), StringComparison.OrdinalIgnoreCase);
-        var artifactPath = artifactPathElement.GetString()!.Replace('\\', '/');
+        var artifactPath = artifactPathElement.GetString()!;
+        Assert.DoesNotContain('\\', artifactPath);
         Assert.Contains("/releases/1.2.4/", artifactPath, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("/windows/", artifactPath, StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".dll", artifactPath, StringComparison.OrdinalIgnoreCase);
@@ -621,12 +642,134 @@ public class ServerAdminControllerTests
         Assert.Contains("/releases/1.2.4/", $"/{artifactBlobPath}", StringComparison.OrdinalIgnoreCase);
         Assert.Contains("/windows/", $"/{artifactBlobPath}", StringComparison.OrdinalIgnoreCase);
         Assert.EndsWith(".dll", artifactBlobPath, StringComparison.OrdinalIgnoreCase);
-        Assert.False(serializedDocument.OperationRequest.ExtensionData.ContainsKey("artifactStorageAccountName"));
-        Assert.False(serializedDocument.OperationRequest.ExtensionData.ContainsKey("artifactContainerName"));
+        Assert.Equal("testartifacts", serializedDocument.OperationRequest.ExtensionData["artifactStorageAccountName"].GetString());
+        Assert.Equal("plugins", serializedDocument.OperationRequest.ExtensionData["artifactContainerName"].GetString());
 
         Assert.NotNull(serializedDocument.RuntimeState);
         Assert.Equal("1.2.3", serializedDocument.RuntimeState!.CurrentVersion);
         Assert.Equal("1.2.2", serializedDocument.RuntimeState.PreviousKnownGoodVersion);
+    }
+
+    [Theory]
+    [InlineData(GameServerPlatform.Linux, "linux", ".so", "/agent/artifacts")]
+    [InlineData(GameServerPlatform.Windows, "windows", ".dll", "/agent/artifacts")]
+    [InlineData(GameServerPlatform.Linux, "linux", ".so", "/")]
+    public async Task RequestCod4xPluginOperation_Rollback_QueuesPreviousVersionBlobMetadata(
+        GameServerPlatform platform, string folder, string extension, string root)
+    {
+        var serverId = Guid.NewGuid();
+        ConfigureRollback(serverId, platform, "1.2.2");
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactRootPath"]).Returns(root);
+        UpsertConfigurationDto? captured = null;
+        mockRepositoryApiClient.Setup(x => x.GameServerConfigurations.V1.UpsertConfiguration(
+                serverId, Cod4xPluginSettingsConstants.Namespace, It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, string, UpsertConfigurationDto, CancellationToken>((_, _, dto, _) => captured = dto)
+            .ReturnsAsync(new ApiResult(HttpStatusCode.OK, new ApiResponse()));
+
+        var result = await CreateSut().RequestCod4xPluginOperation(serverId, Cod4xPluginOperationAction.Rollback, null);
+
+        var payload = JObject.FromObject(Assert.IsType<JsonResult>(result).Value!);
+        Assert.True(payload.Value<bool>("success"));
+        var document = SystemTextJsonSerializer.Deserialize<Cod4xPluginSettingsDocument>(captured!.Configuration, cod4xPluginJsonOptions)!;
+        var request = Assert.IsType<Cod4xPluginOperationRequest>(document.OperationRequest);
+        Assert.Null(request.TargetVersion);
+        var data = Assert.IsAssignableFrom<IDictionary<string, JsonElement>>(request.ExtensionData);
+        var blobPath = $"releases/1.2.2/{folder}/x86/portal-cod4x-plugin{extension}";
+        Assert.Equal(blobPath, data["artifactBlobPath"].GetString());
+        Assert.Equal($"{root.TrimEnd('/')}/{blobPath}", data["artifactPath"].GetString());
+        Assert.Equal("testartifacts", data["artifactStorageAccountName"].GetString());
+        Assert.Equal("plugins", data["artifactContainerName"].GetString());
+        Assert.Equal("1.2.2", document.RuntimeState!.PreviousKnownGoodVersion);
+        mockArtifactContainer.Verify(x => x.GetBlobClient(blobPath), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("../bad")]
+    public async Task RequestCod4xPluginOperation_Rollback_RejectsMissingOrInvalidPreviousVersion(string? version)
+    {
+        var serverId = Guid.NewGuid();
+        ConfigureRollback(serverId, GameServerPlatform.Linux, version);
+
+        var result = await CreateSut().RequestCod4xPluginOperation(serverId, Cod4xPluginOperationAction.Rollback, null);
+
+        Assert.False(JObject.FromObject(Assert.IsType<JsonResult>(result).Value!).Value<bool>("success"));
+        mockRepositoryApiClient.Verify(x => x.GameServerConfigurations.V1.UpsertConfiguration(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockArtifactContainer.Verify(x => x.GetBlobClient(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RequestCod4xPluginOperation_Rollback_RejectsMissingBlob()
+    {
+        var serverId = Guid.NewGuid();
+        ConfigureRollback(serverId, GameServerPlatform.Linux, "1.2.2");
+        mockArtifactBlob.Setup(x => x.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(false, Mock.Of<Response>()));
+
+        var result = await CreateSut().RequestCod4xPluginOperation(serverId, Cod4xPluginOperationAction.Rollback, null);
+
+        Assert.False(JObject.FromObject(Assert.IsType<JsonResult>(result).Value!).Value<bool>("success"));
+        mockRepositoryApiClient.Verify(x => x.GameServerConfigurations.V1.UpsertConfiguration(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(Cod4xPluginOperationAction.Install)]
+    [InlineData(Cod4xPluginOperationAction.Rollback)]
+    public async Task RequestCod4xPluginOperation_RejectsMissingArtifactStorage(Cod4xPluginOperationAction action)
+    {
+        var serverId = Guid.NewGuid();
+        ConfigureRollback(serverId, GameServerPlatform.Linux, "1.2.2");
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactsStorageAccountName"]).Returns((string?)null);
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactsContainerName"]).Returns((string?)null);
+
+        var result = await CreateSut().RequestCod4xPluginOperation(serverId, action, "1.2.4");
+
+        var payload = JObject.FromObject(Assert.IsType<JsonResult>(result).Value!);
+        Assert.False(payload.Value<bool>("success"));
+        Assert.Equal("Artifacts storage account or container name is not configured.", payload.Value<string>("message"));
+        mockRepositoryApiClient.Verify(x => x.GameServerConfigurations.V1.UpsertConfiguration(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("relative/path")]
+    [InlineData("/tmp/../other")]
+    public async Task RequestCod4xPluginOperation_Rollback_RejectsInvalidArtifactRoot(string root)
+    {
+        var serverId = Guid.NewGuid();
+        ConfigureRollback(serverId, GameServerPlatform.Linux, "1.2.2");
+        mockConfiguration.Setup(x => x["CoD4xPluginLifecycle:ArtifactRootPath"]).Returns(root);
+
+        var result = await CreateSut().RequestCod4xPluginOperation(serverId, Cod4xPluginOperationAction.Rollback, null);
+
+        var payload = JObject.FromObject(Assert.IsType<JsonResult>(result).Value!);
+        Assert.False(payload.Value<bool>("success"));
+        Assert.Contains("absolute Linux path", payload.Value<string>("message"));
+        mockRepositoryApiClient.Verify(x => x.GameServerConfigurations.V1.UpsertConfiguration(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    private void ConfigureRollback(Guid serverId, GameServerPlatform platform, string? previousVersion)
+    {
+        var document = new Cod4xPluginSettingsDocument
+        {
+            RuntimeState = new Cod4xPluginRuntimeState { PreviousKnownGoodVersion = previousVersion }
+        };
+        var configuration = JsonConvert.DeserializeObject<ConfigurationDto>(JsonConvert.SerializeObject(new
+        {
+            Namespace = Cod4xPluginSettingsConstants.Namespace,
+            Configuration = SystemTextJsonSerializer.Serialize(document, cod4xPluginJsonOptions)
+        }))!;
+        mockRepositoryApiClient.Setup(x => x.GameServers.V1.GetGameServer(serverId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK,
+                new ApiResponse<GameServerDto>(CreateGameServerDto(serverId, GameType.CallOfDuty4x, platform))));
+        mockAuthorizationService.Setup(x => x.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(),
+            AuthPolicies.GameServers_Admin_CoD4xPluginLifecycle)).ReturnsAsync(AuthorizationResult.Success());
+        mockRepositoryApiClient.Setup(x => x.GameServerConfigurations.V1.GetConfigurations(serverId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConfigurationDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<ConfigurationDto>>(new CollectionModel<ConfigurationDto>([configuration]))));
     }
 
     [Fact]
