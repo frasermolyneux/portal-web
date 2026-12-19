@@ -1,5 +1,9 @@
+using Azure;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Moq;
@@ -100,6 +104,31 @@ internal sealed class Cod4xPluginLifecycleScenario
         services.AddSingleton(RepositoryClient.Object);
         services.AddSingleton(ServersClient.Object);
         services.AddSingleton(AgentTelemetry.Object);
+        var configurationDescriptor = services.Last(descriptor => descriptor.ServiceType == typeof(IConfiguration));
+        services.Remove(configurationDescriptor);
+        services.AddSingleton<IConfiguration>(provider =>
+        {
+            var original = configurationDescriptor.ImplementationInstance as IConfiguration
+                ?? configurationDescriptor.ImplementationFactory?.Invoke(provider) as IConfiguration
+                ?? throw new InvalidOperationException("Test configuration is unavailable.");
+            return new ConfigurationBuilder().AddConfiguration(original).AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["CoD4xPluginLifecycle:ArtifactsStorageAccountName"] = "testartifacts",
+                ["CoD4xPluginLifecycle:ArtifactsContainerName"] = "plugins"
+            }).Build();
+        });
+        var blob = new Mock<BlobClient>();
+        blob.Setup(client => client.ExistsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response.FromValue(true, Mock.Of<Response>()));
+        var container = new Mock<BlobContainerClient>();
+        container.Setup(client => client.GetBlobClient(It.IsAny<string>())).Returns(blob.Object);
+        container.Setup(client => client.GetBlobsByHierarchyAsync(
+                It.IsAny<BlobTraits>(), It.IsAny<BlobStates>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(AsyncPageable<BlobHierarchyItem>.FromPages([]));
+        var factory = new Mock<ICod4xArtifactClientFactory>();
+        factory.Setup(client => client.Create(It.IsAny<Uri>(), It.IsAny<string?>())).Returns(container.Object);
+        services.RemoveAll<ICod4xArtifactClientFactory>();
+        services.AddSingleton(factory.Object);
         if (PublishedVersions)
             services.Configure<MvcOptions>(options => options.Filters.Add(new PublishedVersionsFilter()));
     }
