@@ -420,7 +420,7 @@
             '.xi-pw-mark-all{color:#7eaac4;font-size:11px;text-decoration:none;white-space:nowrap}' +
             '.xi-pw-mark-all:hover{color:#aed6f1}' +
             '.xi-pw-filters{display:flex;gap:4px;padding:6px 12px;background:#1f1f1f;border-bottom:1px solid #333}' +
-            '.xi-pw-filter-btn{background:none;border:1px solid #444;border-radius:3px;padding:2px 8px;cursor:pointer;font-size:13px;color:#777;transition:all .15s}' +
+            '.xi-pw-filter-btn{background:none;border:1px solid #82949c;border-radius:3px;padding:2px 8px;cursor:pointer;font-size:13px;color:#b2c2c9;transition:all .15s}' +
             '.xi-pw-filter-btn:hover{border-color:#666;color:#ccc}' +
             '.xi-pw-filter-active{border-color:#3498db;color:#e0e0e0;background:#1e2a35}' +
             '.xi-pw-list{max-height:400px;overflow-y:auto}' +
@@ -434,15 +434,15 @@
             '.xi-pw-item-content{flex:1;min-width:0}' +
             '.xi-pw-item-header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
             '.xi-pw-item-title{font-weight:600;font-size:12px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#e0e0e0}' +
-            '.xi-pw-item-time{font-size:11px;color:#777;white-space:nowrap}' +
+            '.xi-pw-item-time{font-size:11px;color:#b2c2c9;white-space:nowrap}' +
             '.xi-pw-item-msg{font-size:12px;color:#999;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
             '.xi-pw-unclaimed{display:block;padding:8px 12px;background:#3d2f0a;color:#f0c040;font-size:12px;text-decoration:none;border-top:1px solid #4a3a10}' +
             '.xi-pw-unclaimed:hover{background:#4a3a10;text-decoration:none;color:#ffd54f}' +
             '.xi-pw-footer{padding:8px 12px;text-align:center;background:#1a1a1a;border-top:1px solid #333}' +
             '.xi-pw-footer a{color:#7eaac4;text-decoration:none;font-size:12px;font-weight:500}' +
             '.xi-pw-footer a:hover{color:#aed6f1;text-decoration:underline}' +
-            '.xi-pw-empty{padding:24px;text-align:center;color:#777}' +
-            '.xi-pw-loading{padding:24px;text-align:center;color:#777}' +
+            '.xi-pw-empty{padding:24px;text-align:center;color:#b2c2c9}' +
+            '.xi-pw-loading{padding:24px;text-align:center;color:#b2c2c9}' +
             '.xi-pw-error{padding:16px;text-align:center;color:#e74c3c;font-size:12px}' +
             '.xi-pw-filters{flex-wrap:wrap}' +
             '.xi-portal-widget :focus-visible{outline:2px solid #76ddc4;outline-offset:2px}' +

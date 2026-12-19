@@ -109,7 +109,14 @@ public class LoginPageIntegrationTests
                 const host = document.createElement('div');
                 host.innerHTML = '<button class="btn btn-outline-secondary" id="contrast-button">Secondary</button>' +
                     ['primary', 'success', 'danger', 'info', 'warning'].map(
-                        name => '<span class="badge bg-' + name + '">Status</span>').join('');
+                        name => '<span class="badge bg-' + name + '">Status</span>').join('') +
+                    ['admin', 'moderation', 'operations'].map(
+                        name => '<span class="badge role-' + name + '">Role</span>').join('') +
+                    ['success', 'danger', 'info', 'warning'].map(
+                        name => '<div class="alert alert-' + name + '">Status <span class="text-muted">Details</span></div>').join('') +
+                    '<div class="ibox-content" id="status-contrast">' +
+                    ['success', 'danger', 'info', 'warning'].map(
+                        name => '<span class="text-' + name + '">Status</span>').join('') + '</div>';
                 document.body.append(host);
             }
             """);
@@ -136,6 +143,117 @@ public class LoginPageIntegrationTests
                 }
                 """);
             Assert.True(ratio >= 4.5, $"Contrast ratio {ratio:F2} is below 4.5 for element {index} in {theme} mode.");
+        }
+
+        var alerts = fixture.Page.Locator(".alert");
+        for (var index = 0; index < await alerts.CountAsync(); index++)
+        {
+            var ratios = await alerts.Nth(index).EvaluateAsync<double[]>("""
+                element => {
+                    function luminance(value) {
+                        const channels = value.match(/\d+/g).slice(0, 3).map(Number).map(channel => {
+                            const s = channel / 255;
+                            return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                        });
+                        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                    }
+                    const background = luminance(getComputedStyle(element).backgroundColor);
+                    return [element, element.querySelector('.text-muted')].map(text => {
+                        const foreground = luminance(getComputedStyle(text).color);
+                        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+                    });
+                }
+                """);
+            Assert.All(ratios, ratio => Assert.True(ratio >= 4.5, $"Alert contrast {ratio:F2} is below 4.5 in {theme} mode."));
+        }
+
+        var statusRatios = await fixture.Page.Locator("#status-contrast").EvaluateAsync<double[]>("""
+            element => {
+                function luminance(value) {
+                    const channels = value.match(/\d+/g).slice(0, 3).map(Number).map(channel => {
+                        const s = channel / 255;
+                        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                    });
+                    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                }
+                const background = luminance(getComputedStyle(element).backgroundColor);
+                return [...element.children].map(text => {
+                    const foreground = luminance(getComputedStyle(text).color);
+                    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+                });
+            }
+            """);
+        Assert.All(statusRatios, ratio => Assert.True(ratio >= 4.5, $"Status contrast {ratio:F2} is below 4.5 in {theme} mode."));
+
+        fixture.AssertNoBrowserErrors();
+    }
+
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public async Task AdminDetailsAndSemanticTableRowsMaintainContrast(string theme)
+    {
+        await using var fixture = await BrowserFixture.CreateAsync();
+        await fixture.Page.GotoAsync(new Uri(fixture.Host.BaseAddress, "/Identity/Login").AbsoluteUri);
+        await fixture.Page.GetByLabel("Theme").SelectOptionAsync(theme);
+        await fixture.Page.EvaluateAsync("""
+            () => {
+                const host = document.createElement('div');
+                host.className = 'ibox-content';
+                host.innerHTML = '<div class="admin-action-body"><span class="admin-action-text">Reason</span>' +
+                    '<span class="text-danger">Ban details</span></div>' +
+                    '<table class="table table-striped table-hover"><tbody>' +
+                    [['warning', 'warning'], ['danger', 'danger'], ['success', 'success'],
+                        ['info', 'danger'], ['primary', 'muted'], ['secondary', 'muted']].map(
+                        ([row, text]) => Array(2).fill('<tr class="table-' + row + '"><td>' +
+                            '<span class="plain-text">Map</span> <span class="text-' + text + '">Status</span></td></tr>').join('')
+                    ).join('') + '</tbody></table>' +
+                    '<div class="progress-detail-body bg-body-tertiary"><span>Progress</span> <span class="text-danger">Error</span></div>';
+                document.body.append(host);
+            }
+            """);
+
+        async Task AssertContrastAsync(ILocator text, ILocator surface)
+        {
+            var foreground = await text.EvaluateAsync<string>("element => getComputedStyle(element).color");
+            var background = await surface.EvaluateAsync<string>("""
+                element => {
+                    const style = getComputedStyle(element);
+                    const shadow = style.boxShadow.match(/rgba?\([^)]+\)/)?.[0];
+                    return shadow && !/^rgba\(.*,\s*0(?:\.0+)?\)$/.test(shadow) ? shadow : style.backgroundColor;
+                }
+                """);
+            var ratio = await fixture.Page.EvaluateAsync<double>("""
+                ([foreground, background]) => {
+                    function luminance(value) {
+                        const channels = value.match(/\d+/g).slice(0, 3).map(Number).map(channel => {
+                            const s = channel / 255;
+                            return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                        });
+                        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                    }
+                    const a = luminance(foreground), b = luminance(background);
+                    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+                }
+                """, new[] { foreground, background });
+            Assert.True(ratio >= 4.5, $"Contrast {ratio:F2} is below 4.5 in {theme} mode ({foreground} on {background}).");
+        }
+
+        var card = fixture.Page.Locator(".admin-action-body");
+        await AssertContrastAsync(card.Locator(".admin-action-text"), card);
+        await AssertContrastAsync(card.Locator(".text-danger"), card);
+        var progress = fixture.Page.Locator(".progress-detail-body");
+        await AssertContrastAsync(progress.Locator("span").Nth(0), progress);
+        await AssertContrastAsync(progress.Locator(".text-danger"), progress);
+        var rows = fixture.Page.Locator("tr[class^='table-']");
+        for (var index = 0; index < await rows.CountAsync(); index++)
+        {
+            var row = rows.Nth(index);
+            await AssertContrastAsync(row.Locator(".plain-text"), row.Locator("td"));
+            await AssertContrastAsync(row.Locator("span:not(.plain-text)"), row.Locator("td"));
+            await row.HoverAsync();
+            await AssertContrastAsync(row.Locator(".plain-text"), row.Locator("td"));
+            await AssertContrastAsync(row.Locator("span:not(.plain-text)"), row.Locator("td"));
         }
 
         fixture.AssertNoBrowserErrors();
