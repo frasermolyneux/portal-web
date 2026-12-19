@@ -43,6 +43,12 @@ a:hover { color: var(--xi-link-hover); }
 .manual-link-preview .preview-panel, .map-card { color: var(--xi-ink); background: var(--xi-surface); border-color: var(--xi-border); }
 .my-action-selected { background: var(--xi-surface-raised) !important; }
 .admin-action-text { color: var(--xi-ink); }
+.admin-action-body { color: var(--xi-ink); background: var(--xi-surface-raised); }
+.admin-action-body .text-primary, .admin-action-body .icon-primary { color: var(--xi-role-admin) !important; }
+.admin-action-body .text-secondary, .admin-action-body .icon-secondary { color: var(--xi-muted) !important; }
+.admin-action-body .text-warning, .admin-action-body .icon-warning { color: var(--xi-status-warning) !important; }
+.admin-action-body .text-danger, .admin-action-body .icon-danger { color: var(--xi-status-danger) !important; }
+.admin-action-body .text-info, .admin-action-body .icon-info { color: var(--xi-status-info) !important; }
 .manual-link-preview .preview-arrow { color: var(--xi-muted); }
 .map-card-image, .card-header, .chat-message-box-header.bg-white { background: var(--xi-surface-raised) !important; border-color: var(--xi-border); }
 .card-header { color: var(--xi-ink); }
@@ -151,6 +157,21 @@ table.dataTable thead th { color: var(--xi-ink); background: var(--xi-surface-ra
 table.dataTable thead .sorting:hover, table.dataTable thead .sorting_asc:hover,
 table.dataTable thead .sorting_desc:hover { background-color: var(--xi-surface-raised); }
 table.dataTable tbody tr { background-color: var(--xi-surface); }
+[data-bs-theme="dark"] .table-warning {
+    --bs-table-bg: #493b19;
+    --bs-table-striped-bg: #503f1d;
+    --bs-table-hover-bg: #5d4920;
+}
+[data-bs-theme="dark"] .table-danger {
+    --bs-table-bg: #4a252b;
+    --bs-table-striped-bg: #502930;
+    --bs-table-hover-bg: #582e36;
+}
+[data-bs-theme="dark"] .table-success {
+    --bs-table-bg: #1c3e30;
+    --bs-table-striped-bg: #204435;
+    --bs-table-hover-bg: #254a3a;
+}
 .dataTables_wrapper .dataTables_info, .dataTables_wrapper .dataTables_length,
 .dataTables_wrapper .dataTables_filter, .dataTables_wrapper .dataTables_paginate,
 .dt-page-jump .dt-page-jump__label, .dt-page-jump .dt-page-jump__total { color: var(--xi-muted); }
