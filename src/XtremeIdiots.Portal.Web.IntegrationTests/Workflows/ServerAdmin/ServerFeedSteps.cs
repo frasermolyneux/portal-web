@@ -40,7 +40,7 @@ public sealed class ServerFeedSteps
         [
             ServerFeedScenario.Chat(ChatOneId, "A plain message", "^4Blue player"),
             ServerFeedScenario.Chat(ChatTwoId, "Another message", "Plain player"),
-            ServerFeedScenario.Event(EventOneId, "PlayerConnected", """{"slot":7}"""),
+            ServerFeedScenario.Event(EventOneId, "PlayerConnected", /*lang=json,strict*/ """{"slot":7}"""),
         ]);
     }
 
