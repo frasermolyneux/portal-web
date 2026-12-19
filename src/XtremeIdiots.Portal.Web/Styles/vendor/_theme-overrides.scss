@@ -42,6 +42,8 @@ a:hover { color: var(--xi-link-hover); }
 .admin-action-card, #myActionDetailsPanel, .my-action-details-placeholder,
 .manual-link-preview .preview-panel, .map-card { color: var(--xi-ink); background: var(--xi-surface); border-color: var(--xi-border); }
 .my-action-selected { background: var(--xi-surface-raised) !important; }
+.admin-action-text { color: var(--xi-ink); }
+.manual-link-preview .preview-arrow { color: var(--xi-muted); }
 .map-card-image, .card-header, .chat-message-box-header.bg-white { background: var(--xi-surface-raised) !important; border-color: var(--xi-border); }
 .card-header { color: var(--xi-ink); }
 .player-admin-summary dt, .list-filters label.form-label { color: var(--xi-muted); }
@@ -106,6 +108,15 @@ a:hover { color: var(--xi-link-hover); }
 .badge.bg-danger { background-color: #b32636 !important; color: #fff; }
 .badge.bg-info { background-color: #a7dfe3 !important; color: #10353c; }
 .badge.bg-warning { background-color: #ffd88a !important; color: #382805; }
+.badge.role-admin { background-color: var(--xi-role-admin); color: var(--xi-surface); }
+.badge.role-moderation { background-color: var(--xi-role-moderation); color: var(--xi-surface); }
+.badge.role-operations { background-color: var(--xi-role-operations); color: var(--xi-surface); }
+
+.alert .text-muted { color: var(--bs-alert-color) !important; }
+.ibox-content .text-success:not(.badge, .alert, .alert *) { color: var(--xi-status-success) !important; }
+.ibox-content .text-warning:not(.badge, .alert, .alert *) { color: var(--xi-status-warning) !important; }
+.ibox-content .text-danger:not(.badge, .alert, .alert *) { color: var(--xi-status-danger) !important; }
+.ibox-content .text-info:not(.badge, .alert, .alert *) { color: var(--xi-status-info) !important; }
 
 .form-control, .form-select, .form-check-input, .input-group-text,
 .dataTables_wrapper .dataTables_filter input,

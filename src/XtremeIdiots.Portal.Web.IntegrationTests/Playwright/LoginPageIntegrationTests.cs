@@ -109,7 +109,14 @@ public class LoginPageIntegrationTests
                 const host = document.createElement('div');
                 host.innerHTML = '<button class="btn btn-outline-secondary" id="contrast-button">Secondary</button>' +
                     ['primary', 'success', 'danger', 'info', 'warning'].map(
-                        name => '<span class="badge bg-' + name + '">Status</span>').join('');
+                        name => '<span class="badge bg-' + name + '">Status</span>').join('') +
+                    ['admin', 'moderation', 'operations'].map(
+                        name => '<span class="badge role-' + name + '">Role</span>').join('') +
+                    ['success', 'danger', 'info', 'warning'].map(
+                        name => '<div class="alert alert-' + name + '">Status <span class="text-muted">Details</span></div>').join('') +
+                    '<div class="ibox-content" id="status-contrast">' +
+                    ['success', 'danger', 'info', 'warning'].map(
+                        name => '<span class="text-' + name + '">Status</span>').join('') + '</div>';
                 document.body.append(host);
             }
             """);
@@ -137,6 +144,46 @@ public class LoginPageIntegrationTests
                 """);
             Assert.True(ratio >= 4.5, $"Contrast ratio {ratio:F2} is below 4.5 for element {index} in {theme} mode.");
         }
+
+        var alerts = fixture.Page.Locator(".alert");
+        for (var index = 0; index < await alerts.CountAsync(); index++)
+        {
+            var ratios = await alerts.Nth(index).EvaluateAsync<double[]>("""
+                element => {
+                    function luminance(value) {
+                        const channels = value.match(/\d+/g).slice(0, 3).map(Number).map(channel => {
+                            const s = channel / 255;
+                            return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                        });
+                        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                    }
+                    const background = luminance(getComputedStyle(element).backgroundColor);
+                    return [element, element.querySelector('.text-muted')].map(text => {
+                        const foreground = luminance(getComputedStyle(text).color);
+                        return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+                    });
+                }
+                """);
+            Assert.All(ratios, ratio => Assert.True(ratio >= 4.5, $"Alert contrast {ratio:F2} is below 4.5 in {theme} mode."));
+        }
+
+        var statusRatios = await fixture.Page.Locator("#status-contrast").EvaluateAsync<double[]>("""
+            element => {
+                function luminance(value) {
+                    const channels = value.match(/\d+/g).slice(0, 3).map(Number).map(channel => {
+                        const s = channel / 255;
+                        return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+                    });
+                    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+                }
+                const background = luminance(getComputedStyle(element).backgroundColor);
+                return [...element.children].map(text => {
+                    const foreground = luminance(getComputedStyle(text).color);
+                    return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+                });
+            }
+            """);
+        Assert.All(statusRatios, ratio => Assert.True(ratio >= 4.5, $"Status contrast {ratio:F2} is below 4.5 in {theme} mode."));
 
         fixture.AssertNoBrowserErrors();
     }
