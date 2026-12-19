@@ -52,6 +52,7 @@ public class ServerAdminController(
     IAdminActionTopics adminActionTopics,
     IMemoryCache memoryCache,
     AdminServerRotationService rotationService,
+    ICod4xArtifactClientFactory artifactClientFactory,
     TelemetryClient telemetryClient,
     ILogger<ServerAdminController> logger,
     IConfiguration configuration,
@@ -1071,8 +1072,11 @@ public class ServerAdminController(
                 var normalizedTargetVersion = string.IsNullOrWhiteSpace(targetVersion)
                     ? null
                     : targetVersion.Trim();
-                string? installArtifactPath = null;
-                var installArtifactPlatform = gameServerData.Platform;
+                string? artifactVersion = null;
+                string? artifactPath = null;
+                string? artifactStorageAccountName = null;
+                string? artifactContainerName = null;
+                var artifactPlatform = gameServerData.Platform;
 
                 if (action == Cod4xPluginOperationAction.Install && string.IsNullOrWhiteSpace(normalizedTargetVersion))
                 {
@@ -1091,18 +1095,16 @@ public class ServerAdminController(
                         return Json(new { success = false, message = "Target version contains invalid characters." });
                     }
 
-                    var artifactPlatformResolution = await TryResolveCod4xInstallArtifactPlatformAsync(
-                        normalizedTargetVersion,
-                        gameServerData.Platform,
-                        cancellationToken).ConfigureAwait(false);
-
-                    if (!artifactPlatformResolution.IsSuccess)
+                    artifactVersion = normalizedTargetVersion;
+                    var artifactResolution = await ResolveCod4xArtifactAsync(artifactVersion, artifactPlatform, cancellationToken).ConfigureAwait(false);
+                    if (artifactResolution.Error is not null)
                     {
-                        return Json(new { success = false, message = artifactPlatformResolution.ErrorMessage ?? "Unable to resolve requested CoD4x plugin artifact." });
+                        return Json(new { success = false, message = artifactResolution.Error });
                     }
 
-                    installArtifactPlatform = artifactPlatformResolution.Platform;
-                    installArtifactPath = BuildCod4xArtifactPath(normalizedTargetVersion, installArtifactPlatform);
+                    artifactPath = artifactResolution.Path;
+                    artifactStorageAccountName = artifactResolution.StorageAccount;
+                    artifactContainerName = artifactResolution.Container;
                 }
 
                 if (action != Cod4xPluginOperationAction.Install)
@@ -1144,6 +1146,33 @@ public class ServerAdminController(
                     return Json(new { success = false, message = "A CoD4x plugin operation request is already pending." });
                 }
 
+                if (action == Cod4xPluginOperationAction.Rollback)
+                {
+                    artifactVersion = cod4xPluginSettings.RuntimeState?.PreviousKnownGoodVersion?.Trim();
+                    if (string.IsNullOrWhiteSpace(artifactVersion))
+                    {
+                        return Json(new { success = false, message = "A previous known-good version is required for rollback operations." });
+                    }
+
+                    if (artifactVersion.Length > Cod4xPluginSettingsConstants.MaxVersionLength || !IsValidCod4xTargetVersion(artifactVersion))
+                    {
+                        return Json(new { success = false, message = "The previous known-good version is invalid." });
+                    }
+                }
+
+                if (action == Cod4xPluginOperationAction.Rollback && artifactVersion is not null)
+                {
+                    var artifactResolution = await ResolveCod4xArtifactAsync(artifactVersion, artifactPlatform, cancellationToken).ConfigureAwait(false);
+                    if (artifactResolution.Error is not null)
+                    {
+                        return Json(new { success = false, message = artifactResolution.Error });
+                    }
+
+                    artifactPath = artifactResolution.Path;
+                    artifactStorageAccountName = artifactResolution.StorageAccount;
+                    artifactContainerName = artifactResolution.Container;
+                }
+
                 var requestedAtUtc = DateTimeOffset.UtcNow;
                 var operationId = Guid.NewGuid().ToString("N");
                 var requestedBy = User.Username() ?? "unknown";
@@ -1157,27 +1186,22 @@ public class ServerAdminController(
                     RequestedBy = requestedBy
                 };
 
-                if (action == Cod4xPluginOperationAction.Install && !string.IsNullOrWhiteSpace(installArtifactPath))
+                if (artifactVersion is not null)
                 {
+                    if (artifactPath is null || artifactStorageAccountName is null || artifactContainerName is null)
+                    {
+                        Logger.LogError("Incomplete CoD4x artifact metadata for server {ServerId}", id);
+                        return Json(new { success = false, message = "Unable to resolve requested CoD4x plugin artifact." });
+                    }
+
                     var extensionData = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase)
                     {
-                        ["artifactPath"] = SystemTextJsonSerializer.SerializeToElement(installArtifactPath),
+                        ["artifactPath"] = SystemTextJsonSerializer.SerializeToElement(artifactPath),
                         ["artifactBlobPath"] = SystemTextJsonSerializer.SerializeToElement(
-                            BuildCod4xArtifactBlobPath(normalizedTargetVersion!, installArtifactPlatform))
+                            BuildCod4xArtifactBlobPath(artifactVersion, artifactPlatform)),
+                        ["artifactStorageAccountName"] = SystemTextJsonSerializer.SerializeToElement(artifactStorageAccountName),
+                        ["artifactContainerName"] = SystemTextJsonSerializer.SerializeToElement(artifactContainerName)
                     };
-
-                    var artifactsStorageAccountName = Configuration["CoD4xPluginLifecycle:ArtifactsStorageAccountName"];
-                    if (!string.IsNullOrWhiteSpace(artifactsStorageAccountName))
-                    {
-                        extensionData["artifactStorageAccountName"] = SystemTextJsonSerializer.SerializeToElement(artifactsStorageAccountName.Trim());
-                    }
-
-                    var artifactsContainerName = Configuration["CoD4xPluginLifecycle:ArtifactsContainerName"];
-                    if (!string.IsNullOrWhiteSpace(artifactsContainerName))
-                    {
-                        extensionData["artifactContainerName"] = SystemTextJsonSerializer.SerializeToElement(artifactsContainerName.Trim());
-                    }
-
                     cod4xPluginSettings.OperationRequest.ExtensionData = extensionData;
                 }
 
@@ -1240,7 +1264,7 @@ public class ServerAdminController(
 
     private async Task<IReadOnlyList<string>> GetAvailableCod4xPluginVersionsAsync(CancellationToken cancellationToken)
     {
-        if (!TryCreateCod4xArtifactContainerClient(out var containerClient, out _))
+        if (!TryCreateCod4xArtifactContainerClient(out var containerClient, out _, out _, out _))
         {
             return [];
         }
@@ -1276,42 +1300,38 @@ public class ServerAdminController(
         }
     }
 
-    private async Task<Cod4xArtifactPlatformResolution> TryResolveCod4xInstallArtifactPlatformAsync(
+    private async Task<(string? Path, string? Error, string? StorageAccount, string? Container)> ResolveCod4xArtifactAsync(
+        string version, GameServerPlatform platform, CancellationToken cancellationToken)
+    {
+        var resolution = await TryResolveCod4xArtifactPlatformAsync(version, platform, cancellationToken).ConfigureAwait(false);
+        if (!resolution.IsSuccess)
+        {
+            return (null, resolution.ErrorMessage ?? "Unable to resolve requested CoD4x plugin artifact.", null, null);
+        }
+
+        return TryBuildCod4xArtifactPath(version, resolution.Platform, out var path)
+            ? (path, null, resolution.StorageAccount, resolution.Container)
+            : (null, "CoD4x artifact root must be an absolute Linux path without traversal segments.", null, null);
+    }
+
+    private async Task<Cod4xArtifactPlatformResolution> TryResolveCod4xArtifactPlatformAsync(
         string targetVersion,
         GameServerPlatform requestedPlatform,
         CancellationToken cancellationToken)
     {
-        if (!TryCreateCod4xArtifactContainerClient(out var containerClient, out var configurationError))
+        if (requestedPlatform is not (GameServerPlatform.Windows or GameServerPlatform.Linux))
         {
-            var storageAccountConfigured = !string.IsNullOrWhiteSpace(Configuration["CoD4xPluginLifecycle:ArtifactsStorageAccountName"]);
-            var containerConfigured = !string.IsNullOrWhiteSpace(Configuration["CoD4xPluginLifecycle:ArtifactsContainerName"]);
-            if (storageAccountConfigured || containerConfigured)
-            {
-                return Cod4xArtifactPlatformResolution.Failure(configurationError);
-            }
+            return Cod4xArtifactPlatformResolution.Failure(
+                $"Game server platform '{requestedPlatform}' is not supported for CoD4x plugin installation.");
+        }
 
-            if (requestedPlatform is not (GameServerPlatform.Windows or GameServerPlatform.Linux))
-            {
-                return Cod4xArtifactPlatformResolution.Failure(
-                    $"Game server platform '{requestedPlatform}' is not supported for CoD4x plugin installation.");
-            }
-
-            Logger.LogWarning(
-                "CoD4x artifact discovery is unavailable; using requested platform {RequestedPlatform}. Reason: {Reason}",
-                requestedPlatform,
-                configurationError);
-
-            return Cod4xArtifactPlatformResolution.Success(requestedPlatform);
+        if (!TryCreateCod4xArtifactContainerClient(out var containerClient, out var configurationError, out var storageAccount, out var container))
+        {
+            return Cod4xArtifactPlatformResolution.Failure(configurationError);
         }
 
         try
         {
-            if (requestedPlatform is not (GameServerPlatform.Windows or GameServerPlatform.Linux))
-            {
-                return Cod4xArtifactPlatformResolution.Failure(
-                    $"Game server platform '{requestedPlatform}' is not supported for CoD4x plugin installation.");
-            }
-
             var artifactBlobPath = BuildCod4xArtifactBlobPath(targetVersion, requestedPlatform);
             var artifactExists = await containerClient
                 .GetBlobClient(artifactBlobPath)
@@ -1324,7 +1344,7 @@ public class ServerAdminController(
                     $"No published CoD4x plugin artifacts were found for version '{targetVersion}' and platform '{expectedPlatformFolder}'.");
             }
 
-            return Cod4xArtifactPlatformResolution.Success(requestedPlatform);
+            return Cod4xArtifactPlatformResolution.Success(requestedPlatform, storageAccount, container);
         }
         catch (Exception ex) when (ex is RequestFailedException or CredentialUnavailableException or AuthenticationFailedException)
         {
@@ -1370,10 +1390,13 @@ public class ServerAdminController(
         return false;
     }
 
-    private bool TryCreateCod4xArtifactContainerClient(out BlobContainerClient containerClient, out string error)
+    private bool TryCreateCod4xArtifactContainerClient(
+        out BlobContainerClient containerClient, out string error, out string storageAccount, out string container)
     {
         containerClient = default!;
         error = string.Empty;
+        storageAccount = string.Empty;
+        container = string.Empty;
 
         var storageAccountName = Configuration["CoD4xPluginLifecycle:ArtifactsStorageAccountName"];
         var containerName = Configuration["CoD4xPluginLifecycle:ArtifactsContainerName"];
@@ -1410,13 +1433,10 @@ public class ServerAdminController(
 
         try
         {
-            var credential = new DefaultAzureCredential(new DefaultAzureCredentialOptions
-            {
-                ManagedIdentityClientId = Configuration["AZURE_CLIENT_ID"]
-            });
-
             var containerUri = new Uri($"https://{storageAccountName}.blob.core.windows.net/{containerName}");
-            containerClient = new BlobContainerClient(containerUri, credential);
+            containerClient = artifactClientFactory.Create(containerUri, Configuration["AZURE_CLIENT_ID"]);
+            storageAccount = storageAccountName;
+            container = containerName;
             return true;
         }
         catch (Exception ex) when (ex is UriFormatException or ArgumentException)
@@ -1473,16 +1493,18 @@ public class ServerAdminController(
     private readonly record struct Cod4xArtifactPlatformResolution(
         bool IsSuccess,
         GameServerPlatform Platform,
-        string? ErrorMessage)
+        string? ErrorMessage,
+        string? StorageAccount,
+        string? Container)
     {
-        public static Cod4xArtifactPlatformResolution Success(GameServerPlatform platform)
+        public static Cod4xArtifactPlatformResolution Success(GameServerPlatform platform, string storageAccount, string container)
         {
-            return new(true, platform, null);
+            return new(true, platform, null, storageAccount, container);
         }
 
         public static Cod4xArtifactPlatformResolution Failure(string errorMessage)
         {
-            return new(false, default, errorMessage);
+            return new(false, default, errorMessage, null, null);
         }
     }
 
@@ -1591,17 +1613,22 @@ public class ServerAdminController(
                && int.TryParse(components[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out patch);
     }
 
-    private string BuildCod4xArtifactPath(string targetVersion, GameServerPlatform platform)
+    private bool TryBuildCod4xArtifactPath(string targetVersion, GameServerPlatform platform, out string? artifactPath)
     {
         var configuredRootPath = Configuration["CoD4xPluginLifecycle:ArtifactRootPath"];
         var artifactRootPath = string.IsNullOrWhiteSpace(configuredRootPath)
             ? DefaultCod4xPluginArtifactRoot
             : configuredRootPath;
 
-        var separator = platform == GameServerPlatform.Windows ? '\\' : '/';
-        var normalizedRoot = artifactRootPath.Replace('\\', separator).Replace('/', separator).TrimEnd(separator);
-        var artifactRelativePath = BuildCod4xArtifactBlobPath(targetVersion, platform).Replace('/', separator);
-        return $"{normalizedRoot}{separator}{artifactRelativePath}";
+        var normalizedRoot = artifactRootPath.Trim().Replace('\\', '/');
+        if (!normalizedRoot.StartsWith('/') || normalizedRoot.Split('/').Any(static part => part is "." or ".."))
+        {
+            artifactPath = null;
+            return false;
+        }
+
+        artifactPath = $"{normalizedRoot.TrimEnd('/')}/{BuildCod4xArtifactBlobPath(targetVersion, platform)}";
+        return true;
     }
 
     private static string BuildCod4xArtifactBlobPath(string targetVersion, GameServerPlatform platform)

@@ -46,7 +46,7 @@ $(function () {
                 render: claims => {
                     const safeClaims = Array.isArray(claims) ? claims : [];
                     return safeClaims.some(claim => claim.systemGenerated && claim.claimType === 'Moderator')
-                        ? '<span class="badge bg-info">Inherited Moderator role</span>' : 'Moderator';
+                        ? '<span class="badge role-moderation">Inherited Moderator role</span>' : 'Moderator';
                 }
             },
             {
