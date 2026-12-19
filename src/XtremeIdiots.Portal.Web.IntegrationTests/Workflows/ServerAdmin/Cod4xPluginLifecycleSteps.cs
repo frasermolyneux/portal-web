@@ -197,15 +197,17 @@ public sealed class Cod4xPluginLifecycleSteps
         Assert.NotNull(document.OperationRequest?.RequestedAtUtc);
     }
 
-    [Then("the install request should contain Linux artifact metadata")]
-    public void ThenInstallContainsArtifactMetadata()
+    [Then("the lifecycle request should contain Linux artifact metadata for version {string}")]
+    public void ThenRequestContainsArtifactMetadata(string version)
     {
         var extensionData = Scenario.GetAttemptedDocument().OperationRequest?.ExtensionData;
         Assert.NotNull(extensionData);
-        Assert.Equal("releases/1.2.4/linux/x86/portal-cod4x-plugin.so", extensionData["artifactBlobPath"].GetString());
-        Assert.Contains("1.2.4", extensionData["artifactPath"].GetString(), StringComparison.Ordinal);
-        Assert.EndsWith(".so", extensionData["artifactPath"].GetString(), StringComparison.Ordinal);
-        Assert.Equal(2, extensionData.Count);
+        var blobPath = $"releases/{version}/linux/x86/portal-cod4x-plugin.so";
+        Assert.Equal(blobPath, extensionData["artifactBlobPath"].GetString());
+        Assert.Equal($"/tmp/portal-cod4x-plugin-artifacts/{blobPath}", extensionData["artifactPath"].GetString());
+        Assert.Equal("testartifacts", extensionData["artifactStorageAccountName"].GetString());
+        Assert.Equal("plugins", extensionData["artifactContainerName"].GetString());
+        Assert.Equal(4, extensionData.Count);
     }
 
     [Then("the versionless lifecycle request should contain no artifact metadata")]

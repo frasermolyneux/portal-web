@@ -11,7 +11,7 @@
             ? { backgroundColor: background, timeline: { rowLabelStyle: { color: text }, barLabelStyle: { color: '#17242b' } } }
             : { title: 'Player Count (Last 48 hours)', curveType: 'function', legend: { position: 'bottom', textStyle: { color: text } }, height: 300,
                 backgroundColor: background, titleTextStyle: { color: text }, hAxis: { textStyle: { color: text }, gridlines: { color: grid } },
-                vAxis: { textStyle: { color: text }, gridlines: { color: grid } }, colors: ['#38a88f'] };
+                vAxis: { textStyle: { color: text }, gridlines: { color: grid } }, colors: [styles.getPropertyValue('--xi-chart-positive').trim()] };
     }
 
     function redraw(entry) {
