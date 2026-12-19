@@ -203,9 +203,9 @@ public class LoginPageIntegrationTests
                 host.innerHTML = '<div class="admin-action-body"><span class="admin-action-text">Reason</span>' +
                     '<span class="text-danger">Ban details</span></div>' +
                     '<table class="table table-striped table-hover"><tbody>' +
-                    '<tr class="table-warning"><td><span class="text-warning">Duplicate rotation</span></td></tr>' +
-                    '<tr class="table-danger"><td><span class="text-danger">Import failed</span></td></tr>' +
-                    '<tr class="table-success"><td><span class="text-success">Imported</span></td></tr>' +
+                    '<tr class="table-warning"><td><span class="plain-text">Map</span> <span class="text-warning">Duplicate rotation</span></td></tr>' +
+                    '<tr class="table-danger"><td><span class="plain-text">Map</span> <span class="text-danger">Import failed</span></td></tr>' +
+                    '<tr class="table-success"><td><span class="plain-text">Map</span> <span class="text-success">Imported</span></td></tr>' +
                     '</tbody></table>';
                 document.body.append(host);
             }
@@ -244,9 +244,11 @@ public class LoginPageIntegrationTests
         for (var index = 0; index < await rows.CountAsync(); index++)
         {
             var row = rows.Nth(index);
-            await AssertContrastAsync(row.Locator("span"), row.Locator("td"));
+            await AssertContrastAsync(row.Locator(".plain-text"), row.Locator("td"));
+            await AssertContrastAsync(row.Locator("span:not(.plain-text)"), row.Locator("td"));
             await row.HoverAsync();
-            await AssertContrastAsync(row.Locator("span"), row.Locator("td"));
+            await AssertContrastAsync(row.Locator(".plain-text"), row.Locator("td"));
+            await AssertContrastAsync(row.Locator("span:not(.plain-text)"), row.Locator("td"));
         }
 
         fixture.AssertNoBrowserErrors();

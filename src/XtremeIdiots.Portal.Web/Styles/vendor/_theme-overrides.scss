@@ -157,6 +157,13 @@ table.dataTable thead th { color: var(--xi-ink); background: var(--xi-surface-ra
 table.dataTable thead .sorting:hover, table.dataTable thead .sorting_asc:hover,
 table.dataTable thead .sorting_desc:hover { background-color: var(--xi-surface-raised); }
 table.dataTable tbody tr { background-color: var(--xi-surface); }
+[data-bs-theme="dark"] .table-warning,
+[data-bs-theme="dark"] .table-danger,
+[data-bs-theme="dark"] .table-success {
+    --bs-table-color: var(--xi-ink);
+    --bs-table-striped-color: var(--xi-ink);
+    --bs-table-hover-color: var(--xi-ink);
+}
 [data-bs-theme="dark"] .table-warning {
     --bs-table-bg: #493b19;
     --bs-table-striped-bg: #503f1d;
