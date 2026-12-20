@@ -84,6 +84,9 @@ public class PaginationThemeTests
         Assert.Equal(await BackgroundAsync(dtCurrent), await BackgroundAsync(bootstrapCurrent));
         Assert.Equal(await BackgroundAsync(dtAction), await BackgroundAsync(bootstrapAction));
         Assert.Equal(await BackgroundAsync(dtDisabled), await BackgroundAsync(bootstrapDisabled));
+        Assert.True(await ContrastAsync(dtCurrent, "#pagingTest_paginate .paginate_button:not(.current):not(.disabled)") >= 3);
+        Assert.True(await ContrastAsync(dtCurrent, "#pagingTest_previous") >= 3);
+        Assert.True(await ContrastAsync(bootstrapCurrent, "#bootstrapPaging .disabled .page-link") >= 3);
         var normalBackground = await BackgroundAsync(dtAction);
         await dtAction.HoverAsync();
         var hoverBackground = await BackgroundAsync(dtAction);
@@ -106,9 +109,9 @@ public class PaginationThemeTests
     private static Task<string> BackgroundAsync(ILocator locator)
         => locator.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor");
 
-    private static Task<double> ContrastAsync(ILocator locator)
+    private static Task<double> ContrastAsync(ILocator locator, string? adjacentSelector = null)
         => locator.EvaluateAsync<double>("""
-            element => {
+            (element, adjacentSelector) => {
                 const style = getComputedStyle(element);
                 const luminance = value => {
                     const channels = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => {
@@ -117,7 +120,9 @@ public class PaginationThemeTests
                     });
                     return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
                 };
-                const foreground = luminance(style.color);
+                const foreground = luminance(adjacentSelector
+                    ? getComputedStyle(document.querySelector(adjacentSelector)).backgroundColor
+                    : style.color);
                 let surface = element;
                 let backgroundColor = style.backgroundColor;
                 while (backgroundColor === 'rgba(0, 0, 0, 0)' && surface.parentElement) {
@@ -127,5 +132,5 @@ public class PaginationThemeTests
                 const background = luminance(backgroundColor);
                 return (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
             }
-            """);
+            """, adjacentSelector);
 }

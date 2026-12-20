@@ -213,9 +213,9 @@ table.dataTable tbody tr { background-color: var(--xi-surface); }
 .dataTables_wrapper .dataTables_paginate .paginate_button.current,
 .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover,
 .page-item.active .page-link, .page-link.active {
-    color: #fff !important;
-    background: #066853 !important;
-    border-color: #066853 !important;
+    color: var(--xi-pagination-current-color) !important;
+    background: var(--xi-pagination-current-bg) !important;
+    border-color: var(--xi-pagination-current-bg) !important;
 }
 .dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
 .dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover {
