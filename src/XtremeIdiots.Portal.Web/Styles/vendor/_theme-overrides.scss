@@ -200,21 +200,44 @@ table.dataTable tbody tr { background-color: var(--xi-surface); }
 .dataTables_wrapper .dataTables_info, .dataTables_wrapper .dataTables_length,
 .dataTables_wrapper .dataTables_filter, .dataTables_wrapper .dataTables_paginate,
 .dt-page-jump .dt-page-jump__label, .dt-page-jump .dt-page-jump__total { color: var(--xi-muted); }
-.dataTables_wrapper .dataTables_paginate .paginate_button { color: var(--xi-ink) !important; }
-.dataTables_wrapper .dataTables_paginate .paginate_button:hover {
-    color: var(--xi-ink) !important;
+.dataTables_wrapper .dataTables_paginate .paginate_button {
+    color: var(--xi-link) !important;
+    background: var(--xi-surface) !important;
+    border-color: var(--xi-border) !important;
+}
+.dataTables_wrapper .dataTables_paginate .paginate_button:not(.disabled):not(.current):hover {
+    color: var(--xi-link-hover) !important;
     background: var(--xi-surface-raised) !important;
     border-color: var(--xi-border) !important;
 }
 .dataTables_wrapper .dataTables_paginate .paginate_button.current,
-.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
-    color: #fff !important;
-    background: #087f66 !important;
-    border-color: #087f66 !important;
+.dataTables_wrapper .dataTables_paginate .paginate_button.current:hover,
+.page-item.active .page-link, .page-link.active {
+    color: var(--xi-pagination-current-color) !important;
+    background: var(--xi-pagination-current-bg) !important;
+    border-color: var(--xi-pagination-current-bg) !important;
+}
+.dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
+.dataTables_wrapper .dataTables_paginate .paginate_button.disabled:hover {
+    color: var(--xi-muted) !important;
+    background: var(--xi-surface-raised) !important;
+    border-color: var(--xi-border) !important;
+    opacity: 1;
+    box-shadow: none;
 }
 .page-link { color: var(--xi-link); background: var(--xi-surface); border-color: var(--xi-border); }
 .page-link:hover { color: var(--xi-link-hover); background: var(--xi-surface-raised); border-color: var(--xi-border); }
-.page-item.disabled .page-link { color: var(--xi-muted); background: var(--xi-surface-raised); border-color: var(--xi-border); }
+.page-item.disabled .page-link, .page-link.disabled {
+    color: var(--xi-muted);
+    background: var(--xi-surface-raised);
+    border-color: var(--xi-border);
+    opacity: 1;
+}
+.dt-page-jump .dt-page-jump__input:disabled {
+    color: var(--xi-muted);
+    background: var(--xi-surface-raised);
+    opacity: 1;
+}
 .dtr-details, .dataTables_wrapper .dataTables_processing { color: var(--xi-ink); background: var(--xi-surface-raised); border-color: var(--xi-border); }
 
 .dropdown-menu, .modal-content { color: var(--xi-ink); background: var(--xi-surface); border-color: var(--xi-border); }
