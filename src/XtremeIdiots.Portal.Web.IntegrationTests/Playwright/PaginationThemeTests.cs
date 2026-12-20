@@ -28,6 +28,7 @@ public class PaginationThemeTests
         {
             await page.AddScriptTagAsync(new() { Url = new Uri(fixture.Host.BaseAddress, script).AbsoluteUri });
         }
+
         await page.AddStyleTagAsync(new() { Content = "*, *::before, *::after { transition: none !important; }" });
         await page.EvaluateAsync("""
             () => {
@@ -102,11 +103,11 @@ public class PaginationThemeTests
         fixture.AssertNoBrowserErrors();
     }
 
-    private static Task<string> BackgroundAsync(ILocator locator) =>
-        locator.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor");
+    private static Task<string> BackgroundAsync(ILocator locator)
+        => locator.EvaluateAsync<string>("e => getComputedStyle(e).backgroundColor");
 
-    private static Task<double> ContrastAsync(ILocator locator) =>
-        locator.EvaluateAsync<double>("""
+    private static Task<double> ContrastAsync(ILocator locator)
+        => locator.EvaluateAsync<double>("""
             element => {
                 const style = getComputedStyle(element);
                 const luminance = value => {
