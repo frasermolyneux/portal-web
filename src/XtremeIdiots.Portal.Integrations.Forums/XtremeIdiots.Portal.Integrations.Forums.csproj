@@ -11,11 +11,11 @@
   <ItemGroup>
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1" />
-    <PackageReference Include="MX.Api.Abstractions" Version="2.3.104" />
-    <PackageReference Include="MX.Api.Client" Version="2.3.104" />
+    <PackageReference Include="MX.Api.Abstractions" Version="3.0.1" />
+    <PackageReference Include="MX.Api.Client" Version="3.0.1" />
     <PackageReference Include="MX.InvisionCommunity.Api.Client" Version="1.0.85" />
-    <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="5.0.34" />
-    <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="5.0.34" />
+    <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="6.0.1" />
+    <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="6.0.1" />
   </ItemGroup>
 
 </Project>
