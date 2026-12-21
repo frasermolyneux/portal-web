@@ -1,5 +1,7 @@
 # portal-web agent brief
 
+Follow the shared [delivery workflow](https://github.com/frasermolyneux/.github/blob/main/docs/delivery-workflow.md).
+
 `portal-web` is the ASP.NET Core 11 front end for the XtremeIdiots Portal. It uses
 server-rendered Razor views, SCSS compiled with Sass, Entity Framework Core,
 Application Insights, Azure App Configuration, typed portal API clients, and
@@ -108,5 +110,10 @@ Use the focused guidance in:
 - [DataTables implementation](docs/DATATABLE-IMPLEMENTATION-GUIDE.md)
 - [Development workflows](docs/development-workflows.md)
 
+Only full non-draft PR Verify source runs own the required `build-and-test`
+check. For a production plan, wait for current validation before adding
+`run-prd-plan` through PR Controls. Draft checks do not qualify.
+Do not rebuild for a plan label. `deploy-dev` is a write request and needs a
+fresh same-run artifact; never use it to test label routing.
 
 CI-only main pushes are excluded by deployment push-path filters before workflow concurrency; they do not enqueue or displace cloud/backend deployments. Automatic deployment requires a change to the workload inputs already declared by the deployment filters; scheduled maintenance and explicit workflow dispatch retain their existing behavior. A deployment-workflow-only change requires explicit dispatch to exercise cloud operations.

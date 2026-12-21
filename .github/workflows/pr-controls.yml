@@ -1,0 +1,41 @@
+name: PR Controls
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  verify-pr-validation:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'labeled' &&
+      github.event.label.name == 'run-prd-plan' && github.event.pull_request.draft == false &&
+      contains(github.event.pull_request.labels.*.name, 'run-prd-plan')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - uses: frasermolyneux/actions/verify-pr-validation@27c65180a89e03e6b5a763e7857feb56de1faa83 # verify-pr-validation/v1.0.0
+        with:
+          required-job: build-and-test
+          pull-request-number: ${{ github.event.pull_request.number }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          merge-sha: ${{ github.sha }}
+          github-token: ${{ github.token }}
+          wait-timeout-seconds: '1800'
+
+  run-control:
+    needs: verify-pr-validation
+    # Only Dev can proceed without prior validation: it builds its own artifact.
+    if: >-
+      !cancelled() && !failure() && github.event_name == 'pull_request' &&
+      github.event.action == 'labeled' && github.event.pull_request.draft == false &&
+      ((github.event.label.name == 'run-prd-plan' && needs.verify-pr-validation.result == 'success') ||
+       (github.event.label.name == 'deploy-dev' && github.event.pull_request.user.login != 'dependabot[bot]' &&
+        contains(github.event.pull_request.labels.*.name, 'deploy-dev')))
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: ./.github/workflows/pr-verify.yml

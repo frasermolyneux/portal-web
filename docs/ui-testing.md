@@ -210,10 +210,15 @@ coverage gate.
   and publishing run when ready for review; deployment conditions still exclude
   drafts. Full runs must pass all three suites and the aggregate test gate before
   publishing the deployable web artifact.
-- PR verification retains the required `build-and-test` status as an aggregate
+- Non-draft PR source validation retains the required `build-and-test` status as an aggregate
   over the reusable workflow, including publishing when enabled. It fails if the
   workflow fails, is cancelled, or is skipped, and forwards the published version
-  to existing deployment jobs. Repository rules do not need to be relaxed.
+  to existing deployment jobs. Drafts use `Draft test gate` instead, so partial
+  validation cannot satisfy the required check or qualify for a production plan.
+- [PR Controls label events](development-workflows.md#pull-request-events) never replace
+  that check or the PR test comment. Adding `run-prd-plan` verifies the current
+  non-draft source result without running suites. An eligible `deploy-dev`
+  addition runs the suites and publishes a fresh artifact under a separate gate.
 - The separate Code Quality workflow retains its existing shared analysis build
   and unit-test invocation. It is not the browser/HTTP execution gate.
 - Copilot setup checks out the repository, installs the declared runtimes, and
@@ -310,7 +315,7 @@ in one table with links to the workflow run and existing suite artifacts.
 Bootstrap smoke results are shown separately, never added to browser coverage.
 
 Same-repository PRs receive one **Portal test results** comment from
-`github-actions[bot]`. Later runs update that owned comment rather than creating
+`github-actions[bot]`. Later source runs update that owned comment rather than creating
 a stream of comments. It identifies the head/tested commits, run attempt, suite
 outcomes and artifact links. A closed PR, changed head, or newer reported
 run/attempt prevents a stale update. Fork and Dependabot PRs retain workflow

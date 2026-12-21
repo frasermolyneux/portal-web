@@ -74,6 +74,10 @@ in `AGENTS.md` and their focused guides.
 - Map persisted settings through `XtremeIdiots.Portal.Settings.Contracts.V1` and
   the shared parser/serializer services rather than controller-local JSON schemas.
 - Do not edit deployment workflows or `version.json` unless the task requires it.
+- Preserve the [PR event matrix](../docs/development-workflows.md#pull-request-events):
+  only full non-draft PR Verify source runs own `build-and-test`. PR Controls
+  handles label additions. Add `run-prd-plan` after validation succeeds;
+  `deploy-dev` requests an actual deployment, not a plan.
 
 ## Architecture guidance
 
