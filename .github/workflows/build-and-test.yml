@@ -25,7 +25,7 @@ jobs:
             src:src/**,scripts/**,.github/actions/**,.github/scripts/**,.github/workflows/build-and-test.yml,.github/workflows/test-and-publish.yml,global.json,.node-version,Directory.Build.props
             terraform:terraform/**
 
-  build-and-test:
+  feature-tests:
     needs: detect-changes
     if: needs.detect-changes.outputs.src == 'true'
     permissions:

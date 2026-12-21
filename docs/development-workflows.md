@@ -6,25 +6,52 @@ Target: Senior engineers working on portal-web. Covers branch strategy, CI/CD tr
 
 ### Feature Development (feature/*, bugfix/*, hotfix/*)
 - **build-and-test.yml**: Runs on push to feature branches
-  - Separate unit, HTTP integration, and browser checks via `test-and-publish.yml`
+  - Matching source changes use `feature-tests` for separate unit, HTTP integration, and browser checks via `test-and-publish.yml`
+  - Terraform changes request a Dev plan
   - No deployments
   - Purpose: Fast feedback loop for WIP changes
 
-### Pull Requests → main
-- **pr-verify.yml**: Full validation pipeline (runs on PR open, updates, reopen, and ready for review)
-  - Unit and HTTP tests on every PR, including drafts; browser tests and publishing on ready PRs
-  - Terraform plan for dev (skips for dependabot and copilot/* branches unless labeled)
-  - Terraform plan for prd (requires `run-prd-plan` label)
-  - Terraform plan+apply and app deploy to dev (requires `deploy-dev` label; skipped for draft PRs and dependabot-authored PRs)
-  - Concurrency groups prevent parallel dev/prd operations
-  - Copilot branches: Terraform plans skipped by default; add `run-dev-plan` label to enable
+### Pull request events
+
+**PR Verify** (`pr-verify.yml`) treats `opened`, `synchronize`, `reopened` and
+`ready_for_review` as source events, including on `copilot/*` branches. Only
+full non-draft source runs own the required `build-and-test` aggregate. Source
+runs also own the [PR test comment](ui-testing.md#github-actions-and-pull-requests).
+**PR Controls** (`pr-controls.yml`) handles label additions in a separate
+workflow and calls PR Verify only for the requested operation.
+
+| Event | Tests and publishing | Terraform and deployment |
+| --- | --- | --- |
+| Draft source | Unit and HTTP only (`Draft test gate`) | None |
+| Non-draft source | Unit, HTTP, Browser and publish | After success, Dev plan by default. With `deploy-dev`, Dev apply and app deployment instead (no Dev write for Dependabot authors). With `run-prd-plan`, also plan Prd. |
+| Add `run-prd-plan` to a non-draft | Verify existing source validation only | Prd plan only after verification; never apply |
+| Add `deploy-dev` to a non-draft not authored by Dependabot | Fresh full suites and publish (`Dev artifact gate`) | Dev apply and app deployment using this run's artifact only |
+| Other label additions, including controls on drafts or ineligible Dev requests | No jobs run | None |
+| Remove a label | No workflow triggered | None |
+
+Wait for non-draft validation before adding `run-prd-plan`. The PR Verify run
+title records the PR number, source event and tested merge SHA. The verification
+job has only `actions: read`, no checkout and no cloud access. It waits up to
+30 minutes for the latest source attempt for the same repository, PR, head
+and tested merge. That attempt must have a successful `build-and-test`; an
+older success, a draft gate or a skipped job does not qualify. If the request
+times out, remove and re-add the label after validation succeeds. A later
+source update honours labels still present; adding one label
+does not retrigger the other. Removing a label does not cancel work in progress.
+
+Once the Production slot is available, both source and label plans recheck that
+the PR is open, non-draft, still labelled `run-prd-plan` and on the same head
+and merge commit. An unreadable or changed request stops before Terraform.
+For a label plan, **re-run all PR Controls jobs** rather than retrying the plan
+alone. A partial retry can retain an old verifier output, so the plan rejects
+a missing or earlier attempt number.
 
 ### Main Branch (on merge)
-- **deploy-prd.yml**: Full promotion pipeline
+- **deploy-prd.yml**: Promotion pipeline only for matching workload paths; PR Verify and documentation changes alone do not trigger deployment
   - Build → Deploy Dev → Deploy Prd
   - Uses `terraform-plan-and-apply` composite action
   - Concurrent execution prevented via workflow-level concurrency group
-  - Also triggers: Weekly schedule (Thursday 3am UTC), manual dispatch
+  - Also triggers: Weekly schedule (Wednesday 09:00 UTC), manual dispatch
 
 ### Scheduled & On-Demand
 - **codequality.yml**: Weekly Monday 3am UTC + on PR/push to main
@@ -96,7 +123,7 @@ dependency failures and compare equivalent routes and observation windows.
 
 ### Feature Branch → PR → Merge Flow
 
-**Note**: This diagram shows the standard flow for `feature/*`, `bugfix/*`, and `hotfix/*` branches. For `copilot/*` branches, Terraform plans are skipped by default unless explicitly enabled with labels (see "Copilot Agent Flow" section below).
+This example follows a non-draft PR with application changes and no Dev deployment request.
 
 ```mermaid
 graph TD
@@ -108,7 +135,8 @@ graph TD
     F --> G[Build & Test]
     G --> H[Dev TF Plan]
     H --> I{Add run-prd-plan label?}
-    I -->|Yes| J[Prd TF Plan]
+    I -->|Yes| V[Verify current source validation]
+    V -->|Success| J[Prd TF Plan]
     I -->|No| K[Review & Approve]
     J --> K
     K --> L[Merge PR]
@@ -129,19 +157,11 @@ graph TD
 ```
 
 ### Infrastructure Changes
-- Dev Terraform plan runs automatically on PRs, except for copilot/* and dependabot PRs (copilot PRs can opt in via the `run-dev-plan` label)
-- Prd Terraform plan requires explicit `run-prd-plan` label
 - Plans use OIDC auth via environment variables from GitHub environments
 - Concurrency groups (`${{ github.repository }}-dev`, `-prd`) serialize operations per environment
+- Label runs have separate workflow concurrency keys so they cannot replace a queued source run. New source runs do not cancel running operations. PR Verify queues environment jobs (`queue: max`) instead of replacing pending work.
 
 ## Copilot Agent Flow
-
-### Copilot Branch Behavior
-- Copilot creates branches with `copilot/*` prefix
-- **pr-verify.yml** special handling:
-  - Terraform plans skipped by default (avoids noisy/unnecessary infra checks)
-  - Add `run-dev-plan` label to PR to enable dev plan
-  - Add both `run-dev-plan` and `run-prd-plan` to run both plans
 
 ### Agent Setup
 - **copilot-setup-steps.yml** defines pre-requisites
@@ -159,55 +179,26 @@ publishing; deployable artifact names, build-version output, deployment conditio
 and seven-day test-result retention remain in place. Draft PRs run Unit and HTTP
 only and cannot publish or deploy.
 
-### Typical Copilot Session Flow
-
-```mermaid
-graph TD
-    A[Copilot creates copilot/* branch] --> B[Agent makes commits]
-    B --> C[Agent opens PR]
-    C --> D[pr-verify triggers]
-    D --> E[Build & Test runs]
-    E --> F{TF plans skipped by default}
-    F --> G{Need infra validation?}
-    G -->|Yes| H[Add run-dev-plan label]
-    G -->|No| I[Review code changes]
-    H --> J[Dev TF Plan runs]
-    J --> K{Need prd validation?}
-    K -->|Yes| L[Add run-prd-plan label]
-    K -->|No| I
-    L --> M[Prd TF Plan runs]
-    M --> I
-    I --> N[Approve & Merge]
-    N --> O[Standard deploy-prd flow]
-    
-    style D fill:#e1f5ff
-    style E fill:#e1f5ff
-    style F fill:#FFE4B5
-    style H fill:#ADD8E6
-    style L fill:#ADD8E6
-    style O fill:#ffe1e1
-```
-
 ## Composite Actions (frasermolyneux/actions)
 
-All workflows delegate to reusable composite actions from the `actions` repo:
+The local `test-and-publish.yml` workflow owns testing and publishing. Shared
+actions are pinned by full commit SHA; [verify each exact patch tag](https://github.com/frasermolyneux/actions/blob/main/docs/action-versioning.md#verifying-a-pin)
+before changing a pin.
 
-- **dotnet-web-ci**: Build, test, publish web application
-- **terraform-plan**: Init, plan, upload plan artifact
+- **verify-pr-validation**: Check existing source validation for a production plan request
+- **terraform-plan**: Init, plan, store saved plan
 - **terraform-plan-and-apply**: Init, plan, apply in single job
 - **deploy-app-service**: Deploy web app to Azure App Service
-
-These composites use `@main` tag, so updates apply immediately across all repos.
 
 ## Quick Reference
 
 | Scenario           | Workflow       | Trigger                  | Terraform     | Deploy  |
 | ------------------ | -------------- | ------------------------ | ------------- | ------- |
-| Feature commit     | build-and-test | Push to feature/*        | ❌             | ❌       |
-| PR validation      | pr-verify      | PR to main               | Dev plan      | ❌       |
-| Merge to main      | deploy-prd     | Push to main             | Dev+Prd apply | Dev+Prd |
+| Feature commit     | build-and-test | Push to feature/*        | Dev plan for Terraform changes | ❌ |
+| PR validation      | pr-verify / pr-controls | [PR event matrix](#pull-request-events) | Depends on event | Dev only by request |
+| Merge to main      | deploy-prd     | Matching workload paths  | As needed     | As needed |
 | Manual dev refresh | deploy-dev     | Manual dispatch          | Dev apply     | Dev     |
-| Weekly maintenance | deploy-prd     | Thursday 3am UTC         | Dev+Prd apply | Dev+Prd |
+| Weekly maintenance | deploy-prd     | Wednesday 09:00 UTC      | Prd as needed | As needed |
 | Code quality       | codequality    | Monday 3am UTC + PR/push | ❌             | ❌       |
 
 ## Environment Secrets
