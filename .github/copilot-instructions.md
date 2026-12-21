@@ -3,7 +3,7 @@
 ## Repository
 
 This repository contains the XtremeIdiots Portal web front end for player and
-game-server administration. The main application is ASP.NET Core 10 with
+game-server administration. The main application is ASP.NET Core 11 with
 server-rendered Razor views, EF Core, Application Insights, Azure App
 Configuration, typed API clients, and SCSS compiled with Sass. Azure
 infrastructure is defined with Terraform.
