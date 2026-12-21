@@ -23,7 +23,7 @@
   <ItemGroup>
     <PackageReference Include="HtmlSanitizer" Version="11.0.90" />
     <PackageReference Include="NuGet.Packaging" Version="8.0.1" />
-    <PackageReference Include="XtremeIdiots.Redirect.Api.Client.V1" Version="1.0.29" />
+    <PackageReference Include="XtremeIdiots.Redirect.Api.Client.V1" Version="2.0.3" />
     <PackageReference Include="Microsoft.ApplicationInsights.AspNetCore" Version="2.23.0" />
     <PackageReference Include="Microsoft.ApplicationInsights.Profiler.AspNetCore" Version="3.0.1" />
     <PackageReference Include="Microsoft.ApplicationInsights.WindowsServer.TelemetryChannel" Version="2.23.0" />
@@ -50,14 +50,14 @@
     </PackageReference>
     <PackageReference Include="Microsoft.VisualStudio.Web.CodeGeneration.Design" Version="10.0.3" />
     <PackageReference Include="NuGet.Protocol" Version="8.0.1" PrivateAssets="all" />
-    <PackageReference Include="MX.Observability.ApplicationInsights.AspNetCore" Version="1.1.50" />
-    <PackageReference Include="MX.Api.Abstractions" Version="3.0.1" />
-    <PackageReference Include="MX.Api.Client" Version="3.0.1" />
-    <PackageReference Include="XtremeIdiots.Portal.Integrations.Servers.Api.Client.V1" Version="4.1.111" />
-    <PackageReference Include="XtremeIdiots.Portal.Settings.Contracts.V1" Version="6.0.1" />
-    <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="6.0.1" />
-    <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="6.0.1" />
-    <PackageReference Include="MX.GeoLocation.Api.Client.V1" Version="1.2.162" />
+    <PackageReference Include="MX.Observability.ApplicationInsights.AspNetCore" Version="2.0.1" />
+    <PackageReference Include="MX.Api.Abstractions" Version="3.0.2" />
+    <PackageReference Include="MX.Api.Client" Version="3.0.2" />
+    <PackageReference Include="XtremeIdiots.Portal.Integrations.Servers.Api.Client.V1" Version="4.1.113" />
+    <PackageReference Include="XtremeIdiots.Portal.Settings.Contracts.V1" Version="6.0.2" />
+    <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="6.0.2" />
+    <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="6.0.2" />
+    <PackageReference Include="MX.GeoLocation.Api.Client.V1" Version="2.0.4" />
   </ItemGroup>
 
   <ItemGroup>
