@@ -113,6 +113,7 @@ Use the focused guidance in:
 Only full non-draft PR Verify source runs own the required `build-and-test`
 check. For a production plan, wait for current validation before adding
 `run-prd-plan` through PR Controls. Draft checks do not qualify.
+For a label plan retry, re-run all PR Controls jobs, not just the failed plan.
 Do not rebuild for a plan label. `deploy-dev` is a write request and needs a
 fresh same-run artifact; never use it to test label routing.
 

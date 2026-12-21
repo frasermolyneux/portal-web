@@ -39,6 +39,13 @@ times out, remove and re-add the label after validation succeeds. A later
 source update honours labels still present; adding one label
 does not retrigger the other. Removing a label does not cancel work in progress.
 
+Once the Production slot is available, both source and label plans recheck that
+the PR is open, non-draft, still labelled `run-prd-plan` and on the same head
+and merge commit. An unreadable or changed request stops before Terraform.
+For a label plan, **re-run all PR Controls jobs** rather than retrying the plan
+alone. A partial retry can retain an old verifier output, so the plan rejects
+a missing or earlier attempt number.
+
 ### Main Branch (on merge)
 - **deploy-prd.yml**: Promotion pipeline only for matching workload paths; PR Verify and documentation changes alone do not trigger deployment
   - Build → Deploy Dev → Deploy Prd

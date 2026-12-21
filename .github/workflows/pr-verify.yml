@@ -5,6 +5,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
+    inputs:
+      verified-attempt:
+        type: string
+        description: PR Controls attempt that verified the production plan request.
 
 permissions: {}
 
@@ -215,6 +219,26 @@ jobs:
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
     steps:
+      - name: Reject a label retry without current verification
+        if: github.event.action == 'labeled' && inputs.verified-attempt != github.run_attempt
+        run: |
+          echo "::error::Re-run all PR Controls jobs to verify source validation again before planning."
+          exit 1
+
+      - name: Confirm the PR still requests a production plan on this merge
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $pr = gh api "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR_NUMBER" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $pr.state -ne 'open' -or $pr.draft -isnot [bool] -or $pr.draft -or
+              $pr.head.sha -ne $env:HEAD_SHA -or $pr.merge_commit_sha -ne $env:GITHUB_SHA -or
+              'run-prd-plan' -notin $pr.labels.name) {
+            throw "Cannot confirm a current run-prd-plan request for this PR merge. Check the PR and request again."
+          }
+
       - uses: frasermolyneux/actions/terraform-plan@977ddbedf7f5c6e2fae98ff1d6ec6a9c7669d778 # terraform-plan/v6.0.0
         with:
           terraform-folder: "terraform"

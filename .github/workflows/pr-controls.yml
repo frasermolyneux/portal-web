@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+    outputs:
+      verified-attempt: ${{ steps.receipt.outputs.attempt }}
     steps:
       - uses: frasermolyneux/actions/verify-pr-validation@27c65180a89e03e6b5a763e7857feb56de1faa83 # verify-pr-validation/v1.0.0
         with:
@@ -24,6 +26,8 @@ jobs:
           merge-sha: ${{ github.sha }}
           github-token: ${{ github.token }}
           wait-timeout-seconds: '1800'
+      - id: receipt
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
   run-control:
     needs: verify-pr-validation
@@ -39,3 +43,5 @@ jobs:
       id-token: write
       pull-requests: write
     uses: ./.github/workflows/pr-verify.yml
+    with:
+      verified-attempt: ${{ needs.verify-pr-validation.outputs.verified-attempt }}
