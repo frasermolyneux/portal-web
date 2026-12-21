@@ -187,7 +187,7 @@ function Read-TestMeasurement {
         Assert-Measurement ($data.selection -is [string] -and $data.selection.Length -gt 0 -and $data.selection.Length -le 4096)
         Assert-Measurement ($data.configuration -is [string] -and $data.targetFramework -is [string] -and
             $data.scope -is [string] -and $data.buildMode -is [string] -and
-            $data.configuration -cin @('Debug', 'Release') -and $data.targetFramework -ceq 'net10.0' -and
+            $data.configuration -cin @('Debug', 'Release') -and $data.targetFramework -ceq 'net11.0' -and
             $data.scope -cin @('full-suite', 'filtered') -and $data.buildMode -cin @('built', 'reused'))
         if ($data.scope -ceq 'full-suite') { Assert-Measurement ($data.selection -ceq "Category=$Suite") }
         Assert-Measurement ($data.sourceRevision -is [string] -and $data.sourceRevision -cmatch '^[a-f0-9]{40}$' -and

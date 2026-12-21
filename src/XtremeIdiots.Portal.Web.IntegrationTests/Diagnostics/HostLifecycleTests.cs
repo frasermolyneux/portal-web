@@ -16,20 +16,28 @@ public sealed class HostLifecycleTests
     {
         await using var host = await PortalWebTestHost.CreateAsync();
         var webRoot = host.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
-        var physicalProviders = PhysicalProviders(webRoot).ToArray();
-        Assert.NotEmpty(physicalProviders);
+        var physicalProviders = PortalTestApplicationContext.PhysicalWebRootProviders(webRoot).ToArray();
+        var provider = Assert.Single(physicalProviders);
+        var fileName = $"host-lifecycle-{Guid.NewGuid():N}.tmp";
+        var filePath = Path.Combine(provider.Root, fileName);
+        await File.WriteAllTextAsync(filePath, "before");
+        var changeToken = provider.Watch(fileName);
+        Assert.True(changeToken.ActiveChangeCallbacks);
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = changeToken.RegisterChangeCallback(_ => changed.TrySetResult(), null);
         host.Services.GetRequiredService<IFileVersionProvider>().AddFileVersionToPath(PathString.Empty, "/css/app.css");
 
-        await host.DisposeAsync();
-
-        foreach (var provider in physicalProviders)
-            Assert.Throws<ObjectDisposedException>(() => provider.Watch("css/app.css"));
+        try
+        {
+            await host.DisposeAsync();
+            await File.WriteAllTextAsync(filePath, "after");
+            await Assert.ThrowsAsync<TimeoutException>(() => changed.Task.WaitAsync(TimeSpan.FromSeconds(1)));
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
     }
-
-    private static IEnumerable<PhysicalFileProvider> PhysicalProviders(IFileProvider provider)
-        => provider is CompositeFileProvider composite
-            ? composite.FileProviders.SelectMany(PhysicalProviders)
-            : provider is PhysicalFileProvider physical ? [physical] : [];
 
     [Theory]
     [InlineData(false)]

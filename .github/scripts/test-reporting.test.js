@@ -276,10 +276,10 @@ const modules = ['XtremeIdiots.Portal.Web', 'XtremeIdiots.Portal.Integrations.Fo
 function measurement(suite = 'Unit') {
   const requested = suite !== 'Browser';
   return {
-    schema: 1, suite, selection: `Category=${suite}`, configuration: 'Release', targetFramework: 'net10.0',
+    schema: 1, suite, selection: `Category=${suite}`, configuration: 'Release', targetFramework: 'net11.0',
     scope: 'full-suite', buildMode: 'built', sourceRevision: mergeSha, workingTreeDirty: false,
     testAssemblySha256: 'c'.repeat(64), modules: modules.map(name => ({ name, sha256: 'd'.repeat(64) })),
-    runtime: { sdk: '10.0.400', os: 'Windows', architecture: 'X64', collectorVersion: requested ? '10.0.1' : null },
+    runtime: { sdk: '11.0.101', os: 'Windows', architecture: 'X64', collectorVersion: requested ? '10.0.1' : null },
     coverage: { requested, profileSha256: requested ? 'e'.repeat(64) : null },
     discovery: { status: 'completed', count: 1, durationSeconds: 0.25 },
     execution: { status: 'completed', exitCode: 0, durationSeconds: 2.5 },
@@ -515,7 +515,7 @@ test('PowerShell rejects unsafe or invalid metadata and invocation paths, not le
     { measurement: '{broken' },
     { measurement: '{}' },
     { measurement: { ...measurement(), schema: '1' } },
-    { measurement: { ...measurement(), targetFramework: ['net10.0', '<script>@everyone</script>'] } },
+    { measurement: { ...measurement(), targetFramework: ['net11.0', '<script>@everyone</script>'] } },
     { measurement: { ...measurement(), runtime: { ...measurement().runtime, collectorVersion: ['10.0.1', '<script>'] } } },
     { measurement: ' '.repeat(32769) },
     { measurement: JSON.stringify(measurement()).replace('"schema":1', '"schema":1,"schema":1') },

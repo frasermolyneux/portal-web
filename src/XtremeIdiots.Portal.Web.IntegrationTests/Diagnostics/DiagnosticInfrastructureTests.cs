@@ -65,7 +65,7 @@ public sealed class DiagnosticInfrastructureTests
         Assert.Equal(outcome is "Failed" or "FailedWithCleanup" or "CleanupFailed", Directory.Exists(scope.DirectoryPath));
         if (outcome is "Failed" or "FailedWithCleanup" or "CleanupFailed")
         {
-            Assert.Contains(test.DisplayName, System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(scope.DirectoryPath, "metadata.json"))).RootElement.GetProperty("displayName").GetString());
+            Assert.Contains(test.DisplayName, System.Text.Json.JsonElement.Parse(File.ReadAllText(Path.Combine(scope.DirectoryPath, "metadata.json"))).GetProperty("displayName").GetString());
             Assert.Contains("application log for this test", File.ReadAllText(Path.Combine(scope.DirectoryPath, "application.log")));
         }
 

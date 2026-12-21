@@ -12,7 +12,7 @@ Install:
   `origin` when the checkout is shallow, because Nerdbank.GitVersioning needs
   earlier commits. This also handles coding-agent checkouts that override
   `fetch-depth: 0`; a fetch failure stops setup with an actionable error.
-- The .NET SDK required by [global.json](../global.json), currently 10.0.402.
+- The .NET SDK required by [global.json](../global.json), currently 11.0.101.
   SDK roll-forward is disabled so local builds and CI use the same available
   patch without resolving a floating Microsoft download channel.
 - Node.js 22.x, selected by [.node-version](../.node-version), and npm >=10.
@@ -352,7 +352,7 @@ Download the existing suite artifact from the workflow run, extract it locally,
 and open a retained trace with the generated Playwright CLI:
 
 ```powershell
-pwsh src/XtremeIdiots.Portal.Web.IntegrationTests/bin/Release/net10.0/playwright.ps1 show-trace <path-to-trace.zip>
+pwsh src/XtremeIdiots.Portal.Web.IntegrationTests/bin/Release/net11.0/playwright.ps1 show-trace <path-to-trace.zip>
 ```
 
 Keep traces and logs within the repository's artifact access boundary. They can
