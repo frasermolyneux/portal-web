@@ -57,7 +57,7 @@
     <PackageReference Include="XtremeIdiots.Portal.Settings.Contracts.V1" Version="6.0.1" />
     <PackageReference Include="XtremeIdiots.Portal.Repository.Api.Client.V1" Version="6.0.1" />
     <PackageReference Include="XtremeIdiots.Portal.Repository.Abstractions.V1" Version="6.0.1" />
-    <PackageReference Include="MX.GeoLocation.Api.Client.V1" Version="1.2.162" />
+    <PackageReference Include="MX.GeoLocation.Api.Client.V1" Version="2.0.4" />
   </ItemGroup>
 
   <ItemGroup>
