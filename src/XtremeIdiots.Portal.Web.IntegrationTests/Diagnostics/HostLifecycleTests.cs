@@ -15,28 +15,17 @@ public sealed class HostLifecycleTests
     public async Task Disposal_ReleasesWebRootFileWatchers()
     {
         await using var host = await PortalWebTestHost.CreateAsync();
-        var webRoot = host.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider;
+        var environment = host.Services.GetRequiredService<IWebHostEnvironment>();
+        var webRoot = environment.WebRootFileProvider;
         var physicalProviders = PortalTestApplicationContext.PhysicalWebRootProviders(webRoot).ToArray();
         var provider = Assert.Single(physicalProviders);
-        var fileName = $"host-lifecycle-{Guid.NewGuid():N}.tmp";
-        var filePath = Path.Combine(provider.Root, fileName);
-        await File.WriteAllTextAsync(filePath, "before");
-        var changeToken = provider.Watch(fileName);
-        Assert.True(changeToken.ActiveChangeCallbacks);
-        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = changeToken.RegisterChangeCallback(_ => changed.TrySetResult(), null);
+        using var trackedProvider = new TrackingPhysicalFileProvider(provider.Root);
+        environment.WebRootFileProvider = new CompositeFileProvider(webRoot, trackedProvider);
+        Assert.True(trackedProvider.Watch("css/app.css").ActiveChangeCallbacks);
         host.Services.GetRequiredService<IFileVersionProvider>().AddFileVersionToPath(PathString.Empty, "/css/app.css");
 
-        try
-        {
-            await host.DisposeAsync();
-            await File.WriteAllTextAsync(filePath, "after");
-            await Assert.ThrowsAsync<TimeoutException>(() => changed.Task.WaitAsync(TimeSpan.FromSeconds(1)));
-        }
-        finally
-        {
-            File.Delete(filePath);
-        }
+        await host.DisposeAsync();
+        Assert.True(trackedProvider.Disposed);
     }
 
     [Theory]
@@ -184,6 +173,18 @@ public sealed class HostLifecycleTests
         {
             DisposalCount++;
             return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class TrackingPhysicalFileProvider(string root) : PhysicalFileProvider(root)
+    {
+        internal bool Disposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (disposing)
+                Disposed = true;
         }
     }
 }
