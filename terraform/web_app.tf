@@ -19,7 +19,7 @@ resource "azurerm_linux_web_app" "app" {
 
   site_config {
     application_stack {
-      dotnet_version = "10.0"
+      dotnet_version = "11.0"
     }
 
     ftps_state = "Disabled"

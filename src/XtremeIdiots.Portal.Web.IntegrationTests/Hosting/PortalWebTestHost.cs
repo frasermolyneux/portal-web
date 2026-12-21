@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using XtremeIdiots.Portal.Web;
 using XtremeIdiots.Portal.Web.IntegrationTests.Diagnostics;
@@ -64,8 +66,11 @@ internal sealed class PortalWebTestHost : IAsyncDisposable
         {
             diagnostics.RecordError("Starting HTTP test host", exception);
             var cleanup = new DiagnosticResourceCleanup(diagnostics);
+            PhysicalFileProvider[]? webRootProviders = null;
             if (app is not null)
             {
+                webRootProviders = PortalTestApplicationContext.PhysicalWebRootProviders(
+                    app.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider).ToArray();
                 using var shutdown = new CancellationTokenSource(timeouts.Shutdown);
                 await cleanup.RunAsync("Stopping failed HTTP host", () => app.StopAsync(shutdown.Token)).ConfigureAwait(false);
                 await cleanup.RunAsync("Disposing failed HTTP host", () => app.DisposeAsync().AsTask()).ConfigureAwait(false);
@@ -73,7 +78,7 @@ internal sealed class PortalWebTestHost : IAsyncDisposable
 
             if (applicationContext is not null)
             {
-                await cleanup.RunAsync("Disposing failed HTTP database", () => applicationContext.DisposeAsync().AsTask()).ConfigureAwait(false);
+                await cleanup.RunAsync("Disposing failed HTTP database", () => applicationContext.DisposeAsync(webRootProviders).AsTask()).ConfigureAwait(false);
             }
 
             cleanup.AttachToPrimaryException(exception);
@@ -97,10 +102,12 @@ internal sealed class PortalWebTestHost : IAsyncDisposable
         using var activation = TestDiagnosticScope.Activate(diagnostics);
         using var shutdown = new CancellationTokenSource(timeouts.Shutdown);
         var cleanup = new DiagnosticResourceCleanup(diagnostics);
+        var webRootProviders = PortalTestApplicationContext.PhysicalWebRootProviders(
+            app.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider).ToArray();
         cleanup.Run("Disposing HTTP client", Client.Dispose);
         await cleanup.RunAsync("Stopping HTTP host", () => app.StopAsync(shutdown.Token)).ConfigureAwait(false);
         await cleanup.RunAsync("Disposing HTTP host", () => app.DisposeAsync().AsTask()).ConfigureAwait(false);
-        await cleanup.RunAsync("Disposing HTTP database", () => applicationContext.DisposeAsync().AsTask()).ConfigureAwait(false);
+        await cleanup.RunAsync("Disposing HTTP database", () => applicationContext.DisposeAsync(webRootProviders).AsTask()).ConfigureAwait(false);
         if (ownsDiagnostics)
         {
             diagnostics.Complete(cleanup.HasFailures ? "CleanupFailed" : "Passed");

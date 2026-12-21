@@ -96,7 +96,9 @@ internal sealed class PortalTestApplicationContext : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => DisposeAsync(additionalWebRootProviders: null);
+
+    public async ValueTask DisposeAsync(IEnumerable<PhysicalFileProvider>? additionalWebRootProviders)
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0)
         {
@@ -105,14 +107,18 @@ internal sealed class PortalTestApplicationContext : IAsyncDisposable
 
         var cleanup = new DiagnosticResourceCleanup(diagnostics);
         // The static-assets composite does not dispose its web-root physical providers.
-        foreach (var provider in PhysicalWebRootProviders(Builder.Environment.WebRootFileProvider).Distinct())
+        var physicalProviders = PhysicalWebRootProviders(Builder.Environment.WebRootFileProvider);
+        if (additionalWebRootProviders is not null)
+            physicalProviders = physicalProviders.Concat(additionalWebRootProviders);
+
+        foreach (var provider in physicalProviders.Distinct())
             cleanup.Run("Disposing test web-root file provider", provider.Dispose);
         await cleanup.RunAsync("Disposing SQLite services", () => sqliteServiceProvider.DisposeAsync().AsTask()).ConfigureAwait(false);
         await cleanup.RunAsync("Closing SQLite connection", () => sqliteConnection.DisposeAsync().AsTask()).ConfigureAwait(false);
         cleanup.ThrowIfFailed();
     }
 
-    private static IEnumerable<PhysicalFileProvider> PhysicalWebRootProviders(IFileProvider provider)
+    internal static IEnumerable<PhysicalFileProvider> PhysicalWebRootProviders(IFileProvider provider)
         => provider is CompositeFileProvider composite
             ? composite.FileProviders.SelectMany(PhysicalWebRootProviders)
             : provider is PhysicalFileProvider physical ? [physical] : [];

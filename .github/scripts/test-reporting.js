@@ -90,7 +90,7 @@ function validateMeasurement(value, suite, testStatus) {
   result.revisionStatus = Object.hasOwn(value, 'revisionStatus') ? value.revisionStatus : 'unverified';
   if (!['matched', 'mismatched', 'unverified'].includes(result.revisionStatus)) return null;
   if (!['full-suite', 'filtered'].includes(value.scope) || !['built', 'reused'].includes(value.buildMode) ||
-      !['Debug', 'Release'].includes(value.configuration) || value.targetFramework !== 'net10.0' ||
+      !['Debug', 'Release'].includes(value.configuration) || value.targetFramework !== 'net11.0' ||
       typeof value.sourceRevision !== 'string' || !/^[a-f0-9]{40}$/.test(value.sourceRevision) ||
       typeof value.workingTreeDirty !== 'boolean' || !hash(value.testAssemblySha256) || !hash(value.selectionSha256) ||
       !Array.isArray(value.modules) || value.modules.length !== 2 ||

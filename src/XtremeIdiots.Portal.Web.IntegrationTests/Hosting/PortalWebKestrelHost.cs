@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using XtremeIdiots.Portal.Web;
 using XtremeIdiots.Portal.Web.IntegrationTests.Diagnostics;
@@ -68,8 +69,11 @@ internal sealed class PortalWebKestrelHost : IAsyncDisposable
         {
             diagnostics.RecordError("Starting Kestrel host", exception);
             var cleanup = new DiagnosticResourceCleanup(diagnostics);
+            PhysicalFileProvider[]? webRootProviders = null;
             if (app is not null)
             {
+                webRootProviders = PortalTestApplicationContext.PhysicalWebRootProviders(
+                    app.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider).ToArray();
                 using var shutdown = new CancellationTokenSource(timeouts.Shutdown);
                 await cleanup.RunAsync("Stopping failed Kestrel host", () => app.StopAsync(shutdown.Token)).ConfigureAwait(false);
                 await cleanup.RunAsync("Disposing failed Kestrel host", () => app.DisposeAsync().AsTask()).ConfigureAwait(false);
@@ -77,7 +81,7 @@ internal sealed class PortalWebKestrelHost : IAsyncDisposable
 
             if (applicationContext is not null)
             {
-                await cleanup.RunAsync("Disposing failed Kestrel database", () => applicationContext.DisposeAsync().AsTask()).ConfigureAwait(false);
+                await cleanup.RunAsync("Disposing failed Kestrel database", () => applicationContext.DisposeAsync(webRootProviders).AsTask()).ConfigureAwait(false);
             }
 
             cleanup.AttachToPrimaryException(exception);
@@ -101,9 +105,11 @@ internal sealed class PortalWebKestrelHost : IAsyncDisposable
         using var activation = TestDiagnosticScope.Activate(diagnostics);
         using var shutdown = new CancellationTokenSource(timeouts.Shutdown);
         var cleanup = new DiagnosticResourceCleanup(diagnostics);
+        var webRootProviders = PortalTestApplicationContext.PhysicalWebRootProviders(
+            app.Services.GetRequiredService<IWebHostEnvironment>().WebRootFileProvider).ToArray();
         await cleanup.RunAsync("Stopping Kestrel host", () => app.StopAsync(shutdown.Token)).ConfigureAwait(false);
         await cleanup.RunAsync("Disposing Kestrel host", () => app.DisposeAsync().AsTask()).ConfigureAwait(false);
-        await cleanup.RunAsync("Disposing Kestrel database", () => applicationContext.DisposeAsync().AsTask()).ConfigureAwait(false);
+        await cleanup.RunAsync("Disposing Kestrel database", () => applicationContext.DisposeAsync(webRootProviders).AsTask()).ConfigureAwait(false);
         if (ownsDiagnostics)
         {
             diagnostics.Complete(cleanup.HasFailures ? "CleanupFailed" : "Passed");
