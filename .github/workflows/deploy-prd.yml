@@ -48,7 +48,7 @@ jobs:
           exit 1
 
       - id: changes
-        uses: frasermolyneux/actions/detect-changes@f335f9f14d0062304978193d016f4a43a2e797f4 # detect-changes/v3.0.0
+        uses: frasermolyneux/actions/detect-changes@f7720b1effb4faf1a242e9fb0a6e05914ab66407 # detect-changes/v3.1.0
         with:
           filters: |
             src:src/**,scripts/**,.github/actions/**,.github/scripts/**,.github/workflows/deploy-prd.yml,.github/workflows/test-and-publish.yml,global.json,.node-version,Directory.Build.props
