@@ -1,5 +1,11 @@
 using Microsoft.Playwright;
+using Moq;
+using MX.Api.Abstractions;
+using Newtonsoft.Json;
+using System.Net;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.ConnectedPlayers;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.UserProfiles;
 using XtremeIdiots.Portal.Web.IntegrationTests.Authentication;
 
 namespace XtremeIdiots.Portal.Web.IntegrationTests.Playwright.Players;
@@ -31,6 +37,44 @@ public sealed class PlayersDetailsVisibilityTests
         Assert.NotNull(response);
         Assert.True(response.Ok, $"/Players/Details returned {response.Status}.");
         return response;
+    }
+
+    [Fact]
+    public async Task Connected_forum_profile_is_shown_only_to_authorized_users()
+    {
+        var player = new PlayerDtoBuilder().WithIpAddress("203.0.113.10").Build();
+        var scenario = new PlayersDetailsScenario(player);
+        var profileId = Guid.NewGuid();
+        var link = JsonConvert.DeserializeObject<ConnectedPlayerDto>(JsonConvert.SerializeObject(new
+        {
+            PlayerId = player.PlayerId,
+            UserProfileId = profileId,
+            IsActive = true,
+            LinkedAtUtc = DateTime.UtcNow
+        }))!;
+        var profile = JsonConvert.DeserializeObject<UserProfileDto>(JsonConvert.SerializeObject(new
+        {
+            UserProfileId = profileId,
+            DisplayName = "Forum member",
+            XtremeIdiotsForumId = "12345"
+        }))!;
+        scenario.RepositoryClient.Setup(api => api.ConnectedPlayers.V1.GetConnectedPlayers(
+            player.PlayerId, null, null, true, 0, 100, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConnectedPlayerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<ConnectedPlayerDto>>(new CollectionModel<ConnectedPlayerDto>([link]))
+                { Pagination = new ApiPagination(1, 1, 0, 100) }));
+        scenario.RepositoryClient.Setup(api => api.UserProfiles.V1.GetUserProfile(profileId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<UserProfileDto>(HttpStatusCode.OK, new ApiResponse<UserProfileDto>(profile)));
+
+        await using var senior = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
+        await GotoDetailsAsync(senior, player.PlayerId);
+        var section = senior.Page.Locator("#connected-forum-profiles");
+        await Assertions.Expect(section.GetByRole(AriaRole.Link, new() { Name = "Forum member" }))
+            .ToHaveAttributeAsync("href", "https://www.xtremeidiots.com/profile/12345/");
+
+        await using var gameAdmin = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, scenario.ConfigureServices);
+        await GotoDetailsAsync(gameAdmin, player.PlayerId);
+        await Assertions.Expect(gameAdmin.Page.Locator("#connected-forum-profiles")).ToHaveCountAsync(0);
     }
 
     public static TheoryData<int, string> RiskScores => new()

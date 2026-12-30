@@ -115,8 +115,77 @@ public class PlayersController(
                 }
             }
 
+            if ((await authorizationService.AuthorizeAsync(User, AuthPolicies.AdminActions_Read).ConfigureAwait(false)).Succeeded &&
+                (await authorizationService.AuthorizeAsync(User, AuthPolicies.Users_Read).ConfigureAwait(false)).Succeeded)
+            {
+                try
+                {
+                    await LoadConnectedForumProfilesAsync(playerDetailsViewModel, id, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TimeoutException ||
+                    ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                {
+                    Logger.LogWarning(ex, "Failed to retrieve connected forum profiles for player {PlayerId}", id);
+                    playerDetailsViewModel.ConnectedForumProfilesUnavailable = true;
+                }
+            }
+
             return View(playerDetailsViewModel);
         }, nameof(Details)).ConfigureAwait(false);
+    }
+
+    private async Task LoadConnectedForumProfilesAsync(PlayerDetailsViewModel model, Guid playerId, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        var profiles = new List<ConnectedForumProfileViewModel>();
+        var seen = new HashSet<Guid>();
+        var skip = 0;
+        while (true)
+        {
+            var response = await repositoryApiClient.ConnectedPlayers.V1
+                .GetConnectedPlayers(playerId, null, null, true, skip, pageSize, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (!response.IsSuccess || response.Result?.Data?.Items is not { } items ||
+                response.Result.Pagination is not { } pagination)
+            {
+                Logger.LogWarning("Failed to retrieve connected forum profiles for player {PlayerId}", playerId);
+                model.ConnectedForumProfilesUnavailable = true;
+                return;
+            }
+
+            var page = items.ToList();
+            foreach (var link in page.Where(link => link.PlayerId == playerId && link.IsActive && seen.Add(link.UserProfileId)))
+            {
+                var profileResponse = await repositoryApiClient.UserProfiles.V1
+                    .GetUserProfile(link.UserProfileId, cancellationToken).ConfigureAwait(false);
+                if (!profileResponse.IsSuccess || profileResponse.Result?.Data is not { ArchivedAtUtc: null } profile)
+                {
+                    Logger.LogWarning("Failed to retrieve connected forum profile for player {PlayerId}", playerId);
+                    model.ConnectedForumProfilesUnavailable = true;
+                    return;
+                }
+
+                var forumId = profile.XtremeIdiotsForumId;
+                var url = !string.IsNullOrEmpty(forumId) && forumId.All(c => c is >= '0' and <= '9')
+                    ? $"https://www.xtremeidiots.com/profile/{forumId}/"
+                    : null;
+                profiles.Add(new ConnectedForumProfileViewModel(
+                    string.IsNullOrWhiteSpace(profile.DisplayName) ? "Unknown forum user" : profile.DisplayName,
+                    url, link.LinkedAtUtc));
+            }
+
+            skip += page.Count;
+            if (skip >= pagination.FilteredCount)
+                break;
+            if (page.Count == 0)
+            {
+                Logger.LogWarning("Incomplete connected forum profile pagination for player {PlayerId}", playerId);
+                model.ConnectedForumProfilesUnavailable = true;
+                return;
+            }
+        }
+
+        model.ConnectedForumProfiles = profiles;
     }
 
     private async Task<(IActionResult? ActionResult, PlayerDto? Data)> GetAuthorizedPlayerAsync(

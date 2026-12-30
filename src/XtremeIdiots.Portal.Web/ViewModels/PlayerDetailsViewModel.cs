@@ -16,4 +16,9 @@ public class PlayerDetailsViewModel
     public List<PlayerIpAddressViewModel> EnrichedIpAddresses { get; set; }
 
     public List<RelatedPlayerEnrichedViewModel> EnrichedRelatedPlayers { get; set; } = [];
+
+    public List<ConnectedForumProfileViewModel>? ConnectedForumProfiles { get; set; }
+    public bool ConnectedForumProfilesUnavailable { get; set; }
 }
+
+public record ConnectedForumProfileViewModel(string DisplayName, string? ProfileUrl, DateTime LinkedAtUtc);
