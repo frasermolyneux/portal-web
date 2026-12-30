@@ -161,7 +161,7 @@ public class PlayersControllerTests
     }
 
     [Theory]
-    [InlineData("12345", "https://www.xtremeidiots.com/profile/12345/")]
+    [InlineData("12345", "https://www.xtremeidiots.com/profile/12345-user/")]
     [InlineData("123/../../evil", null)]
     public async Task DetailsLoadsActiveForumProfileWithSafeLink(string forumId, string? expectedUrl)
     {

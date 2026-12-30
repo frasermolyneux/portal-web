@@ -167,7 +167,7 @@ public class PlayersController(
 
                 var forumId = profile.XtremeIdiotsForumId;
                 var url = !string.IsNullOrEmpty(forumId) && forumId.All(c => c is >= '0' and <= '9')
-                    ? $"https://www.xtremeidiots.com/profile/{forumId}/"
+                    ? $"https://www.xtremeidiots.com/profile/{forumId}-user/"
                     : null;
                 profiles.Add(new ConnectedForumProfileViewModel(
                     string.IsNullOrWhiteSpace(profile.DisplayName) ? "Unknown forum user" : profile.DisplayName,

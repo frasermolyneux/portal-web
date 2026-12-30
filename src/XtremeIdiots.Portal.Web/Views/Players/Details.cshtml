@@ -170,41 +170,6 @@
 <div class="row">
 
     <div class="col-12 col-lg-4 mb-4 mb-lg-0">
-        @if (Model.ConnectedForumProfiles is not null || Model.ConnectedForumProfilesUnavailable)
-        {
-            <div class="ibox" id="connected-forum-profiles">
-                <div class="ibox-title"><h5>Connected Forum Profiles</h5></div>
-                <div class="ibox-content">
-                    @if (Model.ConnectedForumProfilesUnavailable)
-                    {
-                        <p class="text-muted mb-0">Connected forum profiles are currently unavailable.</p>
-                    }
-                    else if (Model.ConnectedForumProfiles!.Count == 0)
-                    {
-                        <p class="text-muted mb-0">No connected forum profiles.</p>
-                    }
-                    else
-                    {
-                        <ul class="list-unstyled mb-0">
-                            @foreach (var profile in Model.ConnectedForumProfiles)
-                            {
-                                <li class="mb-2">
-                                    @if (profile.ProfileUrl is not null)
-                                    {
-                                        <a href="@profile.ProfileUrl">@profile.DisplayName</a>
-                                    }
-                                    else
-                                    {
-                                        <span>@profile.DisplayName (forum link unavailable)</span>
-                                    }
-                                    <div class="text-muted small">Linked <time user-time utc="@profile.LinkedAtUtc"></time></div>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </div>
-            </div>
-        }
         <!-- Player Summary -->
         <div class="ibox">
             <div class="ibox-title"><h5>Player Summary</h5></div>
@@ -276,6 +241,42 @@
                 </div>
             </div>
         </div>
+
+        @if (Model.ConnectedForumProfiles is not null || Model.ConnectedForumProfilesUnavailable)
+        {
+            <div class="ibox" id="connected-forum-profiles">
+                <div class="ibox-title"><h5>Connected Forum Profiles</h5></div>
+                <div class="ibox-content">
+                    @if (Model.ConnectedForumProfilesUnavailable)
+                    {
+                        <p class="text-muted mb-0">Connected forum profiles are currently unavailable.</p>
+                    }
+                    else if (Model.ConnectedForumProfiles!.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No connected forum profiles.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-unstyled mb-0">
+                            @foreach (var profile in Model.ConnectedForumProfiles)
+                            {
+                                <li class="mb-2">
+                                    @if (profile.ProfileUrl is not null)
+                                    {
+                                        <a href="@profile.ProfileUrl" target="_blank" rel="noopener noreferrer">@profile.DisplayName</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@profile.DisplayName (forum link unavailable)</span>
+                                    }
+                                    <div class="text-muted small">Linked <time user-time utc="@profile.LinkedAtUtc"></time></div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        }
 
         <!-- IP Intelligence -->
         <div class="ibox">
