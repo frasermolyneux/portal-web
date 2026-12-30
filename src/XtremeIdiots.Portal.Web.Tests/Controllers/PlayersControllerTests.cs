@@ -219,6 +219,46 @@ public class PlayersControllerTests
         Assert.Null(model.ConnectedForumProfiles);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DetailsShowsUnavailableWhenOptionalLookupThrows(bool failUserLookup)
+    {
+        var player = SetupPlayer();
+        var profileId = Guid.NewGuid();
+        AllowForumProfiles();
+        if (failUserLookup)
+        {
+            SetupConnectedProfiles(player.PlayerId, [CreateLink(player.PlayerId, profileId)]);
+            mockRepositoryApiClient.Setup(x => x.UserProfiles.V1.GetUserProfile(profileId, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new HttpRequestException("Unavailable"));
+        }
+        else
+        {
+            mockRepositoryApiClient.Setup(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+                player.PlayerId, null, null, true, 0, 100, null, null, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TimeoutException("Timed out"));
+        }
+
+        var model = Assert.IsType<PlayerDetailsViewModel>(Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId)).Model);
+        Assert.True(model.ConnectedForumProfilesUnavailable);
+        Assert.Null(model.ConnectedForumProfiles);
+    }
+
+    [Fact]
+    public async Task DetailsPropagatesRequestCancellationDuringOptionalLookup()
+    {
+        var player = SetupPlayer();
+        AllowForumProfiles();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        mockRepositoryApiClient.Setup(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+            player.PlayerId, null, null, true, 0, 100, null, null, cancellation.Token))
+            .ThrowsAsync(new OperationCanceledException(cancellation.Token));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateSut().Details(player.PlayerId, cancellation.Token));
+    }
+
     [Fact]
     public async Task DetailsReportsUnavailableForIncompleteLinkPagination()
     {

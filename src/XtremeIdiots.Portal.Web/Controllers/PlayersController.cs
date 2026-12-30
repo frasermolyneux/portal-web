@@ -118,7 +118,16 @@ public class PlayersController(
             if ((await authorizationService.AuthorizeAsync(User, AuthPolicies.AdminActions_Read).ConfigureAwait(false)).Succeeded &&
                 (await authorizationService.AuthorizeAsync(User, AuthPolicies.Users_Read).ConfigureAwait(false)).Succeeded)
             {
-                await LoadConnectedForumProfilesAsync(playerDetailsViewModel, id, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await LoadConnectedForumProfilesAsync(playerDetailsViewModel, id, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TimeoutException ||
+                    ex is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                {
+                    Logger.LogWarning(ex, "Failed to retrieve connected forum profiles for player {PlayerId}", id);
+                    playerDetailsViewModel.ConnectedForumProfilesUnavailable = true;
+                }
             }
 
             return View(playerDetailsViewModel);
