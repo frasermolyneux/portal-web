@@ -69,8 +69,12 @@ public sealed class PlayersDetailsVisibilityTests
         await using var senior = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
         await GotoDetailsAsync(senior, player.PlayerId);
         var section = senior.Page.Locator("#connected-forum-profiles");
-        await Assertions.Expect(section.GetByRole(AriaRole.Link, new() { Name = "Forum member" }))
-            .ToHaveAttributeAsync("href", "https://www.xtremeidiots.com/profile/12345/");
+        var linkElement = section.GetByRole(AriaRole.Link, new() { Name = "Forum member" });
+        await Assertions.Expect(linkElement).ToHaveAttributeAsync("href", "https://www.xtremeidiots.com/profile/12345-user/");
+        await Assertions.Expect(linkElement).ToHaveAttributeAsync("target", "_blank");
+        await Assertions.Expect(linkElement).ToHaveAttributeAsync("rel", "noopener noreferrer");
+        await Assertions.Expect(section.Locator("xpath=preceding-sibling::*[1]").GetByRole(AriaRole.Heading, new() { Name = "Player Summary" }))
+            .ToBeVisibleAsync();
 
         await using var gameAdmin = await BrowserFixture.CreateAsync(TestPrincipalProfiles.GameAdmin, scenario.ConfigureServices);
         await GotoDetailsAsync(gameAdmin, player.PlayerId);
