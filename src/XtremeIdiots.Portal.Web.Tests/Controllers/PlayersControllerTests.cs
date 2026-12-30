@@ -251,14 +251,16 @@ public class PlayersControllerTests
             .ReturnsAsync(new ApiResult<CollectionModel<ConnectedPlayerDto>>(HttpStatusCode.OK, response));
     }
 
-    private static ConnectedPlayerDto CreateLink(Guid playerId, Guid profileId) =>
-        JsonConvert.DeserializeObject<ConnectedPlayerDto>(JsonConvert.SerializeObject(new
+    private static ConnectedPlayerDto CreateLink(Guid playerId, Guid profileId)
+    {
+        return JsonConvert.DeserializeObject<ConnectedPlayerDto>(JsonConvert.SerializeObject(new
         {
             PlayerId = playerId,
             UserProfileId = profileId,
             IsActive = true,
             LinkedAtUtc = DateTime.UtcNow
         }))!;
+    }
 
     [Fact]
     public async Task IpHistoryUsesMostRecentTenAddressesAndRequestsOnlyHistory()
