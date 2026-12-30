@@ -14,8 +14,10 @@ using Newtonsoft.Json.Linq;
 using System.Net;
 using System.Security.Claims;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.ConnectedPlayers;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Players;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Tags;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.UserProfiles;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Web.Auth.Constants;
 using XtremeIdiots.Portal.Web.Controllers;
@@ -43,6 +45,8 @@ public class PlayersControllerTests
                 It.IsAny<object>(),
                 It.IsAny<string>()))
             .ReturnsAsync(AuthorizationResult.Success());
+        mockAuthorizationService.Setup(x => x.AuthorizeAsync(
+            It.IsAny<ClaimsPrincipal>(), null, AuthPolicies.Users_Read)).ReturnsAsync(AuthorizationResult.Failed());
     }
 
     private PlayersController CreateSut(ClaimsPrincipal? user = null)
@@ -128,6 +132,133 @@ public class PlayersControllerTests
         Assert.Equal(new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), related.LinkingIpLastUsedByPlayer);
         Assert.Equal(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), related.LinkingIpLastUsedByRelated);
     }
+
+    [Fact]
+    public async Task DetailsDoesNotLoadConnectedProfilesWithoutUserReadAccess()
+    {
+        var player = SetupPlayer();
+        var result = Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId));
+        Assert.Null(Assert.IsType<PlayerDetailsViewModel>(result.Model).ConnectedForumProfiles);
+        mockRepositoryApiClient.Verify(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+            It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<GameType?>(), It.IsAny<bool?>(),
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<ConnectedPlayersOrder?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DetailsDoesNotLoadConnectedProfilesWhenPlayerAccessIsDenied()
+    {
+        var player = SetupPlayer();
+        AllowForumProfiles();
+        mockAuthorizationService.Setup(x => x.AuthorizeAsync(
+            It.IsAny<ClaimsPrincipal>(), player.GameType, AuthPolicies.Players_Read)).ReturnsAsync(AuthorizationResult.Failed());
+
+        Assert.IsType<UnauthorizedResult>(await CreateSut().Details(player.PlayerId));
+        mockRepositoryApiClient.Verify(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+            It.IsAny<Guid?>(), It.IsAny<Guid?>(), It.IsAny<GameType?>(), It.IsAny<bool?>(),
+            It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<ConnectedPlayersOrder?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("12345", "https://www.xtremeidiots.com/profile/12345/")]
+    [InlineData("123/../../evil", null)]
+    public async Task DetailsLoadsActiveForumProfileWithSafeLink(string forumId, string? expectedUrl)
+    {
+        var player = SetupPlayer();
+        var profileId = Guid.NewGuid();
+        AllowForumProfiles();
+        SetupConnectedProfiles(player.PlayerId, [CreateLink(player.PlayerId, profileId)]);
+        var profile = JsonConvert.DeserializeObject<UserProfileDto>(JsonConvert.SerializeObject(new
+        {
+            UserProfileId = profileId,
+            DisplayName = "Forum member",
+            XtremeIdiotsForumId = forumId
+        }))!;
+        mockRepositoryApiClient.Setup(x => x.UserProfiles.V1.GetUserProfile(profileId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<UserProfileDto>(HttpStatusCode.OK, new ApiResponse<UserProfileDto>(profile)));
+
+        var result = Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId));
+        var model = Assert.IsType<PlayerDetailsViewModel>(result.Model);
+        var connected = Assert.Single(model.ConnectedForumProfiles!);
+        Assert.Equal("Forum member", connected.DisplayName);
+        Assert.Equal(expectedUrl, connected.ProfileUrl);
+        Assert.False(model.ConnectedForumProfilesUnavailable);
+    }
+
+    [Fact]
+    public async Task DetailsDistinguishesEmptyAndUnavailableConnectedProfiles()
+    {
+        var player = SetupPlayer();
+        AllowForumProfiles();
+        SetupConnectedProfiles(player.PlayerId, []);
+        var empty = Assert.IsType<PlayerDetailsViewModel>(Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId)).Model);
+        Assert.Empty(empty.ConnectedForumProfiles!);
+        Assert.False(empty.ConnectedForumProfilesUnavailable);
+
+        mockRepositoryApiClient.Setup(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+            player.PlayerId, null, null, true, 0, 100, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConnectedPlayerDto>>(HttpStatusCode.ServiceUnavailable));
+        var failed = Assert.IsType<PlayerDetailsViewModel>(Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId)).Model);
+        Assert.Null(failed.ConnectedForumProfiles);
+        Assert.True(failed.ConnectedForumProfilesUnavailable);
+    }
+
+    [Fact]
+    public async Task DetailsReportsUnavailableWhenLinkedUserLookupFails()
+    {
+        var player = SetupPlayer();
+        var profileId = Guid.NewGuid();
+        AllowForumProfiles();
+        SetupConnectedProfiles(player.PlayerId, [CreateLink(player.PlayerId, profileId)]);
+        mockRepositoryApiClient.Setup(x => x.UserProfiles.V1.GetUserProfile(profileId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<UserProfileDto>(HttpStatusCode.ServiceUnavailable));
+
+        var model = Assert.IsType<PlayerDetailsViewModel>(Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId)).Model);
+        Assert.True(model.ConnectedForumProfilesUnavailable);
+        Assert.Null(model.ConnectedForumProfiles);
+    }
+
+    [Fact]
+    public async Task DetailsReportsUnavailableForIncompleteLinkPagination()
+    {
+        var player = SetupPlayer();
+        AllowForumProfiles();
+        var response = new ApiResponse<CollectionModel<ConnectedPlayerDto>>(new CollectionModel<ConnectedPlayerDto>([]))
+        {
+            Pagination = new ApiPagination(1, 1, 0, 100)
+        };
+        mockRepositoryApiClient.Setup(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+            player.PlayerId, null, null, true, 0, 100, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConnectedPlayerDto>>(HttpStatusCode.OK, response));
+
+        var model = Assert.IsType<PlayerDetailsViewModel>(Assert.IsType<ViewResult>(await CreateSut().Details(player.PlayerId)).Model);
+        Assert.True(model.ConnectedForumProfilesUnavailable);
+        Assert.Null(model.ConnectedForumProfiles);
+    }
+
+    private void AllowForumProfiles() => mockAuthorizationService.Setup(x => x.AuthorizeAsync(
+        It.IsAny<ClaimsPrincipal>(), null, AuthPolicies.Users_Read)).ReturnsAsync(AuthorizationResult.Success());
+
+    private void SetupConnectedProfiles(Guid playerId, ConnectedPlayerDto[] links)
+    {
+        var response = new ApiResponse<CollectionModel<ConnectedPlayerDto>>(new CollectionModel<ConnectedPlayerDto>(links))
+        {
+            Pagination = new ApiPagination(links.Length, links.Length, 0, 100)
+        };
+        mockRepositoryApiClient.Setup(x => x.ConnectedPlayers.V1.GetConnectedPlayers(
+            playerId, null, null, true, 0, 100, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConnectedPlayerDto>>(HttpStatusCode.OK, response));
+    }
+
+    private static ConnectedPlayerDto CreateLink(Guid playerId, Guid profileId) =>
+        JsonConvert.DeserializeObject<ConnectedPlayerDto>(JsonConvert.SerializeObject(new
+        {
+            PlayerId = playerId,
+            UserProfileId = profileId,
+            IsActive = true,
+            LinkedAtUtc = DateTime.UtcNow
+        }))!;
 
     [Fact]
     public async Task IpHistoryUsesMostRecentTenAddressesAndRequestsOnlyHistory()

@@ -7,6 +7,7 @@ using MX.GeoLocation.Api.Client.V1;
 using Newtonsoft.Json;
 using System.Net;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.ConnectedPlayers;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Players;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 
@@ -40,6 +41,12 @@ internal sealed class PlayersDetailsScenario
         Mock.Get(RepositoryClient.Object.Players.V1)
             .Setup(api => api.GetPlayer(It.IsAny<Guid>(), It.IsAny<PlayerEntityOptions>()))
             .ReturnsAsync(new ApiResult<PlayerDto>(HttpStatusCode.OK, new ApiResponse<PlayerDto>(Player)));
+
+        Mock.Get(RepositoryClient.Object.ConnectedPlayers.V1)
+            .Setup(api => api.GetConnectedPlayers(Player.PlayerId, null, null, true, 0, 100, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<ConnectedPlayerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<ConnectedPlayerDto>>(new CollectionModel<ConnectedPlayerDto>([]))
+                { Pagination = new ApiPagination(0, 0, 0, 100) }));
 
         if (includeIntelligence)
         {
