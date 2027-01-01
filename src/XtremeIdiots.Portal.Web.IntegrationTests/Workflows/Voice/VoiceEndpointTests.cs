@@ -115,6 +115,7 @@ public sealed class VoiceEndpointTests
 
     [Theory]
     [InlineData(VoiceSnapshotState.Unknown, true)]
+    [InlineData(VoiceSnapshotState.Unknown, false)]
     [InlineData(VoiceSnapshotState.Offline, false)]
     public async Task ObservationStateAndElevatedDiagnosticsAreNotHidden(VoiceSnapshotState state, bool hasObservation)
     {
@@ -124,14 +125,19 @@ public sealed class VoiceEndpointTests
         using var response = await host.Client.GetAsync("/Voice/Admin");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = await response.Content.ReadAsStringAsync();
-        Assert.Contains($"<strong>{state}</strong>", html);
+        if (state != VoiceSnapshotState.Unknown || hasObservation)
+            Assert.Contains($"<strong>{state}</strong>", html);
         Assert.Contains("Last query attempt", html);
-        Assert.DoesNotContain("No TeamSpeak observation is available yet", html);
+        if (state == VoiceSnapshotState.Unknown && !hasObservation)
+            Assert.Contains("No TeamSpeak observation is available yet", html);
+        else
+            Assert.DoesNotContain("No TeamSpeak observation is available yet", html);
         if (hasObservation)
             Assert.Contains("Sample Fraser", html);
         else
         {
-            Assert.Contains("No complete observation recorded", html);
+            if (state == VoiceSnapshotState.Offline)
+                Assert.Contains("No complete observation recorded", html);
             Assert.DoesNotContain("Last observed channels and members are shown below", html);
         }
     }

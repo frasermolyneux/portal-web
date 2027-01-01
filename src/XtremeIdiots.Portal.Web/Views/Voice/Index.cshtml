@@ -4,13 +4,14 @@
 @{
     ViewData["Title"] = "TeamSpeak";
     var snapshot = Model.Snapshot;
+    var neverCompletelyObserved = snapshot.ObservedUtc is null && snapshot.State == VoiceSnapshotState.Unknown;
 }
 <div class="wrapper wrapper-content animated fadeInRight">
     <div class="row"><div class="col-12"><div class="container-fluid">
         <div class="ibox">
             <div class="ibox-title"><h5>TeamSpeak @(Model.Elevated is null ? "" : "- Elevated view")</h5></div>
             <div class="ibox-content">
-                @if (snapshot.ObservedUtc is null && snapshot.State == VoiceSnapshotState.Unknown)
+                @if (neverCompletelyObserved)
                 {
                     <p class="text-muted" role="status">No TeamSpeak observation is available yet. Connection status and membership are unknown.</p>
                 }
@@ -43,13 +44,16 @@
                             }
                         </div>
                     }
-                    @if (Model.Elevated is { } elevated)
-                    {
-                        <dl class="detail-fields row">
-                            <div class="detail-field col-sm-6"><dt class="detail-label">Last query attempt</dt><dd class="detail-value">@(elevated.LastAttemptUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "Unknown") UTC</dd></div>
-                            <div class="detail-field col-sm-6"><dt class="detail-label">Observation gap since</dt><dd class="detail-value">@(elevated.GapSinceUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "None recorded")</dd></div>
-                        </dl>
-                    }
+                }
+                @if (Model.Elevated is { } elevated)
+                {
+                    <dl class="detail-fields row">
+                        <div class="detail-field col-sm-6"><dt class="detail-label">Last query attempt</dt><dd class="detail-value">@(elevated.LastAttemptUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "Unknown") UTC</dd></div>
+                        <div class="detail-field col-sm-6"><dt class="detail-label">Observation gap since</dt><dd class="detail-value">@(elevated.GapSinceUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "None recorded")</dd></div>
+                    </dl>
+                }
+                @if (!neverCompletelyObserved)
+                {
                     @foreach (var (channel, depth) in Model.OrderedChannels())
                     {
                         <section class="border rounded p-3 mb-2" aria-label="@channel.Name">
