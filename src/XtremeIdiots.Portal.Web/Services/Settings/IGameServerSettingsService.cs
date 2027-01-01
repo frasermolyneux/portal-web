@@ -6,6 +6,9 @@ namespace XtremeIdiots.Portal.Web.Services.Settings;
 
 public interface IGameServerSettingsService
 {
+    bool TryBuildTeamSpeakQueryConfiguration(
+        TeamSpeakQuerySettingsViewModel model, ConfigurationDto? existing, out string? configuration, out IReadOnlyList<string> errors);
+
     IReadOnlyCollection<string> DeletedNamespaces { get; }
 
     bool TryValidateVpnProtectionSettings(ConfigurationDto config, out IReadOnlyList<string> errors);

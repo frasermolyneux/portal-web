@@ -1,0 +1,71 @@
+@using XtremeIdiots.Portal.Web.ViewModels
+@model GameServerEditViewModel
+
+<div class="ibox" id="teamspeak-query-settings" data-testid="teamspeak-query-settings">
+    <div class="ibox-title">
+        <h5>TeamSpeak Query Configuration</h5>
+    </div>
+    <div class="ibox-content">
+        <p class="text-muted">Use a dedicated read-only SSH ServerQuery account and an independently verified SHA256 host key fingerprint. Saving these settings does not enable the collector.</p>
+        @if (Model.TeamSpeakQuery.ReadOnly)
+        {
+            <div class="alert alert-warning">Saved TeamSpeak query settings are unreadable or unsupported. They will not be overwritten; other server metadata can still be edited.</div>
+        }
+        <form asp-action="SaveTeamSpeakQuery" asp-route-id="@Model.GameServer.GameServerId" method="post" id="teamspeak-query-form">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <fieldset disabled="@Model.TeamSpeakQuery.ReadOnly">
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="TeamSpeakQuery.Hostname" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.Hostname" class="form-control" />
+                        <span asp-validation-for="TeamSpeakQuery.Hostname" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="TeamSpeakQuery.Port" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.Port" class="form-control" />
+                        <span asp-validation-for="TeamSpeakQuery.Port" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="TeamSpeakQuery.VirtualServerId" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.VirtualServerId" class="form-control" />
+                        <span asp-validation-for="TeamSpeakQuery.VirtualServerId" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="TeamSpeakQuery.Username" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.Username" class="form-control" autocomplete="off" />
+                        <span asp-validation-for="TeamSpeakQuery.Username" class="text-danger"></span>
+                    </div>
+                    <div class="col-12 mb-3">
+                        <label asp-for="TeamSpeakQuery.Password" class="form-label"></label>
+                        <input name="TeamSpeakQuery.Password" id="TeamSpeakQuery_Password" type="password"
+                               class="form-control" autocomplete="new-password" aria-describedby="teamspeak-password-help" />
+                        <span asp-validation-for="TeamSpeakQuery.Password" class="text-danger"></span>
+                        <div id="teamspeak-password-help" class="form-text">
+                            @(Model.TeamSpeakQuery.HasPasswordConfigured ? "A password is configured. Leave blank to keep it." : "A password is required for the first configuration.")
+                            Credentials are stored through the Repository's existing Key Vault integration and are never displayed.
+                        </div>
+                    </div>
+                    <div class="col-12 mb-3">
+                        <label asp-for="TeamSpeakQuery.HostKeyFingerprint" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.HostKeyFingerprint" class="form-control" placeholder="SHA256:..." />
+                        <span asp-validation-for="TeamSpeakQuery.HostKeyFingerprint" class="text-danger"></span>
+                        <div class="form-text">Required format: SHA256: followed by 43 unpadded Base64 characters.</div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="TeamSpeakQuery.PublicHostname" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.PublicHostname" class="form-control" />
+                        <span asp-validation-for="TeamSpeakQuery.PublicHostname" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="TeamSpeakQuery.VoicePort" class="form-label"></label>
+                        <input asp-for="TeamSpeakQuery.VoicePort" class="form-control" />
+                        <span asp-validation-for="TeamSpeakQuery.VoicePort" class="text-danger"></span>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary" data-testid="teamspeak-query-save">
+                    <i class="fa-solid fa-fw fa-floppy-disk" aria-hidden="true"></i> Save Query Settings
+                </button>
+            </fieldset>
+        </form>
+    </div>
+</div>

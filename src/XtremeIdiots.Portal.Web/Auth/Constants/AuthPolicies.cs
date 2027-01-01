@@ -29,6 +29,7 @@ public static class AuthPolicies
     public const string GameServers_Credentials_FileTransport_Write = "GameServers.Credentials.FileTransport.Write";
     public const string GameServers_Credentials_Rcon_Read = "GameServers.Credentials.Rcon.Read";
     public const string GameServers_Credentials_Rcon_Write = "GameServers.Credentials.Rcon.Write";
+    public const string GameServers_Credentials_TeamSpeak_Write = "GameServers.Credentials.TeamSpeak.Write";
 
     // Game Servers — Maps
     public const string GameServers_Maps_Read = "GameServers.Maps.Read";

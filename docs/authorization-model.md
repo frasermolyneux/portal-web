@@ -19,7 +19,13 @@ Higher roles implicitly inherit the capabilities of lower roles within their gam
 
 ## Dual-Path Authorization
 
-Every authorization handler checks **both** paths, and access is granted if **either** succeeds:
+TeamSpeak query credentials use `GameServers.Credentials.TeamSpeak.Write`,
+restricted to SeniorAdmin/Webmaster by the authorization handler. HeadAdmin
+scope and direct permission grants do not authorize this policy. The settings
+section and its independent antiforgery-protected save action apply only to
+TeamSpeak3 servers.
+
+Most authorization handlers check **both** paths, and access is granted if **either** succeeds:
 
 1. **Role claims** — Automatically synced from forum group membership. These provide baseline access scoped to one or more game types.
 2. **Additional permissions** — Manually assigned `{Domain}.{Action}` claim types with game or server scoping. These allow fine-grained access beyond a user's role (e.g., granting `GameServers.Admin.Rcon` for a specific game without a full GameAdmin role).

@@ -20,6 +20,7 @@ public class GameServersCredentialsFileTransportRead : IAuthorizationRequirement
 public class GameServersCredentialsFileTransportWrite : IAuthorizationRequirement { }
 public class GameServersCredentialsRconRead : IAuthorizationRequirement { }
 public class GameServersCredentialsRconWrite : IAuthorizationRequirement { }
+public class GameServersCredentialsTeamSpeakWrite : IAuthorizationRequirement { }
 
 // Game Servers — Maps
 public class GameServersMapsRead : IAuthorizationRequirement { }

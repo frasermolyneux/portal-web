@@ -36,6 +36,8 @@
     </div>
 </div>
 
+@if (Model.GameServer.GameType != XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType.TeamSpeak3)
+{
 <div class="ibox">
     <div class="ibox-title">
         <h5>Features</h5>
@@ -92,3 +94,4 @@
         </div>
     </div>
 </div>
+}

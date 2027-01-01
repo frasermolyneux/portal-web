@@ -4,6 +4,9 @@ namespace XtremeIdiots.Portal.Web.Services.Settings;
 
 public interface INamespaceSettingsSerializer
 {
+    bool TryBuildTeamSpeakQueryConfiguration(
+        TeamSpeakQuerySettingsViewModel model, string? existingPassword, out string? configuration, out IReadOnlyList<string> errors);
+
     IReadOnlyCollection<string> DeletedNamespaces { get; }
 
     IReadOnlyList<(string Namespace, string Configuration)> BuildGlobalSettingsConfigurations(GlobalSettingsViewModel model);

@@ -10,6 +10,28 @@ namespace XtremeIdiots.Portal.Web.Tests.Auth.Handlers;
 
 public class GameServersAuthHandlerTests
 {
+    [Theory]
+    [MemberData(nameof(TeamSpeakCredentialClaims))]
+    public async Task TeamSpeakCredentials_RequireSeniorAccessEvenWithMatchingHeadOrDirectGrant(string claimType, bool allowed)
+    {
+        var requirement = new GameServersCredentialsTeamSpeakWrite();
+        var value = claimType == UserProfileClaimType.SeniorAdmin || claimType == UserProfileClaimType.Webmaster
+            ? bool.TrueString : GameType.TeamSpeak3.ToString();
+        var context = new AuthorizationHandlerContext([requirement], CreateUser(new Claim(claimType, value)), GameType.TeamSpeak3);
+
+        await new GameServersAuthHandler().HandleAsync(context);
+
+        Assert.Equal(allowed, context.HasSucceeded);
+    }
+
+    public static TheoryData<string, bool> TeamSpeakCredentialClaims => new()
+    {
+        { UserProfileClaimType.SeniorAdmin, true },
+        { UserProfileClaimType.Webmaster, true },
+        { UserProfileClaimType.HeadAdmin, false },
+        { AuthPolicies.GameServers_Credentials_TeamSpeak_Write, false }
+    };
+
     [Fact]
     public async Task HandleAsync_FileTransportRead_DoesNotSucceedForLegacyFtpClaim()
     {

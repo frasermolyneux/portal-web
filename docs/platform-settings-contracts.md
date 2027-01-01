@@ -20,6 +20,28 @@ This document describes the current settings architecture used by `portal-web` a
 
 ## Troubleshooting Runbook
 
+### TeamSpeak query settings
+
+TeamSpeak3 server edits expose a separate SeniorAdmin/Webmaster-only
+`teamspeak-query` form using the shared schemaVersion 1 contract. It contains
+hostname, SSH query port (10022 by default), virtual server ID, username,
+password, pinned SHA256 host key fingerprint, public hostname and voice port
+(9987 by default). The fingerprint must encode a 32-byte digest canonically
+without Base64 padding.
+
+The password field is always empty, including after failed submissions. A
+blank password retains the freshly read saved password; initial configuration
+requires one. The typed settings service passes credentials only to the
+Repository configuration API, which externalizes the password to its existing
+`{server-guid}-teamspeak-query-password` Key Vault secret. No credentials are
+included in portal telemetry or validation diagnostics.
+
+Unsupported, malformed or extended saved documents are read-only to avoid
+discarding data. TeamSpeak metadata saves do not require game-only settings or
+mutate configuration namespaces or feature flags. Saving query settings does
+not create a server record, set `Voice:ServerId`, enable a collector or test a
+live connection.
+
 ### CoD4x plugin artifacts
 
 Install requests use the selected version; rollback requests use the saved

@@ -28,6 +28,7 @@ public static class PolicyExtensions
         options.AddPolicy(AuthPolicies.GameServers_Credentials_FileTransport_Write, policy => policy.Requirements.Add(new GameServersCredentialsFileTransportWrite()));
         options.AddPolicy(AuthPolicies.GameServers_Credentials_Rcon_Read, policy => policy.Requirements.Add(new GameServersCredentialsRconRead()));
         options.AddPolicy(AuthPolicies.GameServers_Credentials_Rcon_Write, policy => policy.Requirements.Add(new GameServersCredentialsRconWrite()));
+        options.AddPolicy(AuthPolicies.GameServers_Credentials_TeamSpeak_Write, policy => policy.Requirements.Add(new GameServersCredentialsTeamSpeakWrite()));
 
         // Game Servers — Maps
         options.AddPolicy(AuthPolicies.GameServers_Maps_Read, policy => policy.Requirements.Add(new GameServersMapsRead()));

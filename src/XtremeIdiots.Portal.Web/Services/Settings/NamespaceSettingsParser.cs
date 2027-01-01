@@ -13,6 +13,7 @@ using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Rcon;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Screenshots;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.ServerList;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.SiegeMode;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Voice;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.VpnProtection;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.WelcomeMessages;
 using XtremeIdiots.Portal.Web.ViewModels;
@@ -31,6 +32,40 @@ public sealed class NamespaceSettingsParser : INamespaceSettingsParser
     {
         Converters = { new BooleanStringConverter() }
     };
+
+    public bool TryParseTeamSpeakQuerySettings(
+        ConfigurationDto config, out TeamSpeakQuerySettingsDocument? settings, out IReadOnlyList<string> errors)
+    {
+        settings = null;
+        errors = [];
+        if (!string.Equals(config.Namespace, TeamSpeakQuerySettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase))
+        {
+            errors = ["The TeamSpeak query configuration namespace is required."];
+            return false;
+        }
+
+        TeamSpeakQuerySettingsDocument? document;
+        try
+        {
+            document = System.Text.Json.JsonSerializer.Deserialize<TeamSpeakQuerySettingsDocument>(config.Configuration,
+                new System.Text.Json.JsonSerializerOptions(serializerOptions)
+                {
+                    UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+                });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            errors = ["Saved TeamSpeak query settings are invalid JSON."];
+            return false;
+        }
+
+        errors = new TeamSpeakQuerySettingsValidator().Validate(document).Errors;
+        if (errors.Count != 0)
+            return false;
+
+        settings = document;
+        return true;
+    }
 
     public bool TryParseWelcomeRulesSettings(
         ConfigurationDto config, out WelcomeRulesSettingsDocument? settings, out IReadOnlyList<string> errors)
@@ -347,6 +382,32 @@ public sealed class NamespaceSettingsParser : INamespaceSettingsParser
 
     public void PopulateGameServerSettingsViewModel(GameServerEditViewModel model, ConfigurationDto config, ILogger logger)
     {
+        if (string.Equals(config.Namespace, TeamSpeakQuerySettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!model.CanEditTeamSpeakQuery)
+                return;
+
+            if (!TryParseTeamSpeakQuerySettings(config, out var query, out _) || query is null)
+            {
+                model.TeamSpeakQuery.ReadOnly = true;
+                logger.LogWarning("Saved TeamSpeak query settings are unreadable or unsupported for server {GameServerId}", model.GameServer.GameServerId);
+                return;
+            }
+
+            model.TeamSpeakQuery = new TeamSpeakQuerySettingsViewModel
+            {
+                Hostname = query.Hostname,
+                Port = query.Port,
+                VirtualServerId = query.VirtualServerId,
+                Username = query.Username,
+                HostKeyFingerprint = query.HostKeyFingerprint,
+                PublicHostname = query.PublicHostname,
+                VoicePort = query.VoicePort,
+                HasPasswordConfigured = !string.IsNullOrWhiteSpace(query.Password)
+            };
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(config.Configuration))
         {
             return;
