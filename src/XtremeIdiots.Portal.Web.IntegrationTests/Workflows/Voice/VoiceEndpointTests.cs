@@ -114,6 +114,26 @@ public sealed class VoiceEndpointTests
     }
 
     [Theory]
+    [InlineData(VoiceSnapshotState.Unknown, true)]
+    [InlineData(VoiceSnapshotState.Offline, false)]
+    public async Task ObservationStateAndElevatedDiagnosticsAreNotHidden(VoiceSnapshotState state, bool hasObservation)
+    {
+        var scenario = new VoiceScenario(state, hasObservation);
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.Configure);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.HeadAdmin);
+        using var response = await host.Client.GetAsync("/Voice/Admin");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains($"<strong>{state}</strong>", html);
+        Assert.Contains("Last query attempt", html);
+        Assert.DoesNotContain("No TeamSpeak observation is available yet", html);
+        if (hasObservation)
+            Assert.Contains("Sample Fraser", html);
+        else
+            Assert.Contains("No complete observation recorded", html);
+    }
+
+    [Theory]
     [InlineData(TestPrincipalProfiles.HeadAdmin, true)]
     [InlineData(TestPrincipalProfiles.HeadAdminCod5, true)]
     [InlineData(TestPrincipalProfiles.SeniorAdmin, true)]

@@ -1,7 +1,14 @@
 # TeamSpeak views and forum projection
 
 Configure `Voice:ServerId` with the repository voice server GUID through the existing
-application configuration mechanism. This is a voice source, not a GameType 25
+application configuration mechanism. In Azure App Configuration, store
+`XtremeIdiots.Portal.Web:Voice:ServerId` under the matching
+`AzureAppConfiguration:Environment` label (falling back to the application's
+environment name). The provider selects and trims that namespace; a bare stored
+`Voice:ServerId` key is not selected. Update `Sentinel` under the same label and
+allow request-driven refresh after its five-minute refresh interval, or restart
+the application. Verify navigation and the projection after activation.
+This is a voice source, not a GameType 25
 game-server record. Without configuration navigation hides the feature and a direct
 Portal visit reports unknown status; the
 integration endpoint returns 503. No synthetic production roster is provided.

@@ -16,29 +16,29 @@ internal sealed class VoiceScenario
     public Mock<IRepositoryApiClient> Repository { get; } = new() { DefaultValue = DefaultValue.Mock };
     public VoiceSnapshotDto Snapshot { get; }
 
-    public VoiceScenario(VoiceSnapshotState state = VoiceSnapshotState.Online)
+    public VoiceScenario(VoiceSnapshotState state = VoiceSnapshotState.Online, bool hasObservation = true)
     {
         var now = new DateTime(2027, 1, 1, 9, 0, 0, DateTimeKind.Utc);
         Snapshot = new VoiceSnapshotDto
         {
-            ServerId = ServerId, ObservedUtc = now, LastAttemptUtc = now, State = state, Revision = 12,
-            Channels = [
+            ServerId = ServerId, ObservedUtc = hasObservation ? now : null, LastAttemptUtc = now, State = state, Revision = 12,
+            Channels = hasObservation ? [
                 new() { ChannelId = 1, Name = "Sample XI TeamSpeak", Order = 0 },
                 new() { ChannelId = 2, ParentChannelId = 1, Name = "Lobby", Order = 0, Topic = "Elevated-only topic" },
                 new() { ChannelId = 3, ParentChannelId = 1, Name = "Call of Duty", Order = 1 },
                 new() { ChannelId = 4, ParentChannelId = 1, Name = "Admin lounge", Order = 2, PasswordProtected = true },
                 new() { ChannelId = 5, Name = "--- Social ---", Order = 1, IsSpacer = true },
                 new() { ChannelId = 6, Name = "Away", Order = 2 }
-            ],
-            Members = [
+            ] : [],
+            Members = hasObservation ? [
                 new() { VoiceIdentityId = IdentityId, ChannelId = 2, Nickname = "Sample Fraser", CountryCode = "GB", CountryName = "United Kingdom", ServerGroupIds = [6] },
                 new() { VoiceIdentityId = Guid.NewGuid(), ChannelId = 3, Nickname = "Sample Ranger", CountryCode = "US", CountryName = "United States" },
                 new() { VoiceIdentityId = Guid.NewGuid(), ChannelId = 3, Nickname = "<script>sample</script>", CountryCode = "../unsafe" }
-            ]
+            ] : []
         };
         var publicSnapshot = new VoicePublicSnapshotDto
         {
-            ServerId = ServerId, ObservedUtc = now, State = state, Revision = 12,
+            ServerId = ServerId, ObservedUtc = Snapshot.ObservedUtc, State = state, Revision = 12,
             Channels = state == VoiceSnapshotState.Online ? Snapshot.Channels.Select(c => new VoicePublicChannelDto
             {
                 ChannelId = c.ChannelId, ParentChannelId = c.ParentChannelId, Name = c.Name,

@@ -10,13 +10,22 @@
         <div class="ibox">
             <div class="ibox-title"><h5>TeamSpeak @(Model.Elevated is null ? "" : "- Elevated view")</h5></div>
             <div class="ibox-content">
-                @if (snapshot.ObservedUtc is null || snapshot.State == VoiceSnapshotState.Unknown)
+                @if (snapshot.ObservedUtc is null && snapshot.State == VoiceSnapshotState.Unknown)
                 {
                     <p class="text-muted" role="status">No TeamSpeak observation is available yet. Connection status and membership are unknown.</p>
                 }
                 else
                 {
-                    <p role="status"><strong>@snapshot.State</strong> &middot; Observed <time datetime="@snapshot.ObservedUtc.Value.ToString("O")">@snapshot.ObservedUtc.Value.ToString("yyyy-MM-dd HH:mm:ss") UTC</time></p>
+                    <p role="status"><strong>@snapshot.State</strong>
+                        @if (snapshot.ObservedUtc is { } observed)
+                        {
+                            <span>&middot; Observed <time datetime="@observed.ToString("O")">@observed.ToString("yyyy-MM-dd HH:mm:ss") UTC</time></span>
+                        }
+                        else
+                        {
+                            <span>&middot; No complete observation recorded.</span>
+                        }
+                    </p>
                     @if (snapshot.State != VoiceSnapshotState.Online)
                     {
                         <div class="alert alert-warning">
