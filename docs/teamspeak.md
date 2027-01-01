@@ -15,8 +15,11 @@ integration endpoint returns 503. No synthetic production roster is provided.
 
 `/Voice` shows all observed channels and public nicknames, including empty,
 spacer and password-protected channels. Country flags use collector-provided
-country data and local assets, never client IP lookups. Unknown means no complete
-observation exists. The repository withholds the public tree when stale/offline;
+country data and local assets, never client IP lookups. Unknown means no current
+trustworthy complete observation is available; `observedUtc` may still identify a
+historical complete observation. Only Unknown with a null `observedUtc` means
+never completely observed. The repository withholds the public tree whenever
+the state is not Online;
 the elevated tree is explicitly last observed, not live.
 Dependency failures return 503, not an empty-online response. Refresh is a normal
 GET; no mutations or identity linking are implemented.
@@ -40,7 +43,7 @@ camelCase JSON names:
 
 `state` is a string: `Unknown`, `Online`, `Stale`, or `Offline`. Use `observedUtc`
 as the observation timestamp; display no connected/zero-user claim for Unknown
-or 503. Stale/Offline responses contain no public channels or members. Preserve all channels and sibling
+or 503. Unknown/Stale/Offline responses contain no public channels or members. Preserve all channels and sibling
 order, associate members by channelId, and render names as text, never HTML.
 Do not cache responses: both public and elevated routes send no-store.
 No identity/profile links, IPs, unique identifiers, groups, topics, descriptions
