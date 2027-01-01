@@ -138,7 +138,16 @@ public class ServerAdminController(
             $"ServerId:{id},GameType:{gameServerData.GameType}",
             gameServerData).ConfigureAwait(false);
 
-        return authResult is not null ? (authResult, null) : (null, gameServerData);
+        if (authResult is not null)
+            return (authResult, null);
+
+        if (gameServerData.GameType == GameType.TeamSpeak3)
+        {
+            Logger.LogWarning("Game RCON is not supported for voice server {ServerId} when {Action}", id, action);
+            return (BadRequest("Game RCON is not supported for voice servers."), null);
+        }
+
+        return (null, gameServerData);
     }
 
     /// <summary>
@@ -162,6 +171,9 @@ public class ServerAdminController(
             }
 
             var gs = gameServerApiResponse.Result.Data;
+
+            if (gs.GameType == GameType.TeamSpeak3)
+                return RedirectToAction(nameof(GameServersController.Details), "GameServers", new { id });
 
             // Fetch live status for this server
             var liveStatusResponse = await repositoryApiClient.LiveStatus.V1.GetGameServerLiveStatus(gs.GameServerId, cancellationToken).ConfigureAwait(false);
@@ -309,10 +321,13 @@ public class ServerAdminController(
     private async Task<IActionResult?> AuthorizeOverviewAsync(Guid id, CancellationToken cancellationToken)
     {
         var response = await repositoryApiClient.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
-        return !response.IsSuccess || response.Result?.Data is null
-            ? NotFound()
-            : (await authorizationService.AuthorizeAsync(User, response.Result.Data.GameType, AuthPolicies.GameServers_Admin_Read).ConfigureAwait(false)).Succeeded
-            ? null : Forbid();
+        if (!response.IsSuccess || response.Result?.Data is null)
+            return NotFound();
+        if (!(await authorizationService.AuthorizeAsync(User, response.Result.Data.GameType, AuthPolicies.GameServers_Admin_Read).ConfigureAwait(false)).Succeeded)
+            return Forbid();
+        return response.Result.Data.GameType == GameType.TeamSpeak3
+            ? BadRequest("Game-server overview panels are not supported for voice servers.")
+            : null;
     }
 
     /// <summary>
@@ -2913,7 +2928,8 @@ public class ServerAdminController(
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var gameServersApiResponse = await repositoryApiClient.GameServers.V1.GetGameServers(
-                null, null, null, 0, 300, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
+                [.. Enum.GetValues<GameType>().Where(type => type != GameType.TeamSpeak3)],
+                null, null, 0, 300, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
 
             if (!gameServersApiResponse.IsSuccess || gameServersApiResponse.Result?.Data?.Items is null)
             {
@@ -2927,6 +2943,7 @@ public class ServerAdminController(
                 : [];
 
             var results = gameServersApiResponse.Result.Data.Items
+                    .Where(gs => gs.GameType != GameType.TeamSpeak3)
                     .Select(gs =>
                     {
                         liveStatusLookup.TryGetValue(gs.GameServerId, out var liveStatus);

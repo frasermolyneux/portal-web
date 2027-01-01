@@ -35,6 +35,113 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.FeatureAccess;
 public sealed class ForumIntegrationHttpTests
 {
     [Fact]
+    public async Task PublicServers_FiltersVoiceAtRepositoryBeforePagination()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var inventory = new[]
+        {
+            Fixture<GameServerDto>(new { GameServerId = Guid.NewGuid(), Title = "Voice", GameType = GameType.TeamSpeak3, ServerListEnabled = true, ServerListPosition = 0 })
+        }.Concat(Enumerable.Range(0, 201).Select(index => Fixture<GameServerDto>(new
+        {
+            GameServerId = Guid.NewGuid(),
+            Title = $"Game {index}",
+            GameType = GameType.CallOfDuty4,
+            ServerListEnabled = true,
+            ServerListPosition = index + 1
+        }))).ToArray();
+        repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(Array.Empty<GameServerLiveStatusDto>()));
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
+                It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((GameType[]? types, Guid[]? _, GameServerFilter? _, int skip, int take, GameServerOrder? _, CancellationToken _) =>
+            {
+                Assert.NotNull(types);
+                Assert.Equal(Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3), types);
+                var matching = inventory.Where(server => types.Contains(server.GameType)).ToArray();
+                return new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                    new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(matching.Skip(skip).Take(take)))
+                    { Pagination = new ApiPagination(inventory.Length, matching.Length, skip, take) });
+            });
+
+        using var first = await host.Client.GetAsync("/api/integration/v1/servers");
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        Assert.Equal(200, firstBody.GetProperty("servers").GetArrayLength());
+        Assert.Equal(200, firstBody.GetProperty("nextOffset").GetInt32());
+        using var last = await host.Client.GetAsync("/api/integration/v1/servers?offset=200");
+        var lastBody = await last.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Game 200", Assert.Single(lastBody.GetProperty("servers").EnumerateArray()).GetProperty("title").GetString());
+        Assert.Equal(JsonValueKind.Null, lastBody.GetProperty("nextOffset").ValueKind);
+    }
+
+    [Fact]
+    public async Task MixedInventory_PublicFeedsExcludeVoiceBeforePagingAndPlayerLookups()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var gameId = Guid.NewGuid();
+        var voiceId = Guid.NewGuid();
+        var otherGameId = Guid.NewGuid();
+        var servers = new[]
+        {
+            Fixture<GameServerDto>(new { GameServerId = gameId, Title = "Game one", GameType = GameType.CallOfDuty4, ServerListEnabled = true, ServerListPosition = 1 }),
+            Fixture<GameServerDto>(new { GameServerId = voiceId, Title = "Voice", GameType = GameType.TeamSpeak3, ServerListEnabled = true, ServerListPosition = 2 }),
+            Fixture<GameServerDto>(new { GameServerId = otherGameId, Title = "Game two", GameType = GameType.CallOfDuty5, ServerListEnabled = true, ServerListPosition = 3 })
+        };
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
+                0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(servers))
+                { Pagination = new ApiPagination(3, 3, 0, 200) }));
+        repository.Setup(r => r.GameServers.V1.GetGameServer(voiceId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(servers[1])));
+        repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(new[]
+            {
+                Fixture<GameServerLiveStatusDto>(new { ServerId = gameId, IsOnline = true, CurrentPlayers = 1 }),
+                Fixture<GameServerLiveStatusDto>(new { ServerId = voiceId, IsOnline = true, CurrentPlayers = 1 })
+            }));
+        repository.Setup(r => r.LiveStatus.V1.GetGameServerLivePlayers(gameId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(new[] { Fixture<LivePlayerDto>(new { Name = "game-player", GeoIntelligence = new { Latitude = 52.1, Longitude = -1.2 } }) }));
+        repository.Setup(r => r.RecentPlayers.V1.GetRecentPlayers(null, null, It.IsAny<DateTime?>(),
+                RecentPlayersFilter.GeoLocated, 0, 200, RecentPlayersOrder.TimestampDesc, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(OkCollection(new[] { Fixture<RecentPlayerDto>(new { GameServerId = voiceId, Name = "voice-player", Lat = 51.0, Long = -1.0, Timestamp = DateTime.UtcNow }) }));
+
+        using var first = await host.Client.GetAsync("/api/integration/v1/servers?take=1");
+        var firstBody = await first.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Game one", firstBody.GetProperty("servers")[0].GetProperty("title").GetString());
+        Assert.Equal(1, firstBody.GetProperty("nextOffset").GetInt32());
+        using var last = await host.Client.GetAsync("/api/integration/v1/servers?offset=1&take=1");
+        var lastBody = await last.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Game two", Assert.Single(lastBody.GetProperty("servers").EnumerateArray()).GetProperty("title").GetString());
+        Assert.Equal(JsonValueKind.Null, lastBody.GetProperty("nextOffset").ValueKind);
+        using var map = await host.Client.GetAsync("/api/integration/v1/player-map");
+        var mapBody = await map.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Single(mapBody.GetProperty("points").EnumerateArray());
+        Assert.DoesNotContain("TeamSpeak3", mapBody.GetRawText());
+        using var players = await host.Client.GetAsync($"/api/integration/v1/servers/{voiceId}/players");
+        Assert.Equal(HttpStatusCode.NotFound, players.StatusCode);
+        Assert.Null(players.Headers.Location);
+        using var history = await host.Client.GetAsync($"/api/integration/v1/servers/{voiceId}/player-count-history");
+        Assert.Equal(HttpStatusCode.NotFound, history.StatusCode);
+        using var details = await host.Client.GetAsync($"/Servers/Details/{voiceId}");
+        Assert.Equal(HttpStatusCode.NotFound, details.StatusCode);
+        Assert.Null(details.Headers.Location);
+        using var statistics = await host.Client.GetAsync($"/Servers/GetOverviewStatistics/{voiceId}");
+        Assert.Equal(HttpStatusCode.NotFound, statistics.StatusCode);
+        Assert.Null(statistics.Headers.Location);
+        foreach (var action in new[] { "GetLivePlayers", "GetRecentPlayersForMap", "GetPublicMapRotation" })
+        {
+            using var rejected = await host.Client.GetAsync($"/Servers/{action}/{voiceId}");
+            Assert.Equal(HttpStatusCode.NotFound, rejected.StatusCode);
+            Assert.Null(rejected.Headers.Location);
+        }
+        repository.Verify(r => r.LiveStatus.V1.GetGameServerLivePlayers(voiceId, It.IsAny<CancellationToken>()), Times.Never);
+        repository.Verify(r => r.GameServersStats.V1.GetGameServerStatusStats(voiceId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task PublicServers_OnlyExposesPublicFieldsAndMissingStatusIsNull()
     {
         await using var host = await PortalWebTestHost.CreateAsync();
@@ -42,7 +149,7 @@ public sealed class ForumIntegrationHttpTests
         var publicId = Guid.NewGuid();
         var noStatusId = Guid.NewGuid();
         var privateId = Guid.NewGuid();
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(
@@ -92,7 +199,7 @@ public sealed class ForumIntegrationHttpTests
         })).ToArray();
         repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
             .ReturnsAsync(OkCollection(Array.Empty<GameServerLiveStatusDto>()));
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync((GameType[]? _, Guid[]? _, GameServerFilter? _, int skip, int _, GameServerOrder? _, CancellationToken _) =>
                 new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
@@ -127,7 +234,7 @@ public sealed class ForumIntegrationHttpTests
         })).ToArray();
         repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
             .ReturnsAsync(OkCollection(Array.Empty<GameServerLiveStatusDto>()));
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync((GameType[]? _, Guid[]? _, GameServerFilter? _, int skip, int _, GameServerOrder? _, CancellationToken _) =>
                 new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
@@ -138,7 +245,7 @@ public sealed class ForumIntegrationHttpTests
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Server 1000", Assert.Single(body.GetProperty("servers").EnumerateArray()).GetProperty("title").GetString());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("nextOffset").ValueKind);
-        repository.Verify(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Verify(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
             It.IsAny<int>(), 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()), Times.Exactly(6));
     }
 
@@ -488,16 +595,46 @@ public sealed class ForumIntegrationHttpTests
     }
 
     [Fact]
+    public async Task SiegeActions_RejectVoiceWithoutCallingSessions()
+    {
+        await using var host = await PortalWebTestHost.CreateAsync();
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        var voiceId = Guid.NewGuid();
+        repository.Setup(r => r.GameServers.V1.GetGameServer(voiceId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(
+                Fixture<GameServerDto>(new { GameServerId = voiceId, GameType = GameType.TeamSpeak3 }))));
+        using var sessionRequest = new HttpRequestMessage(HttpMethod.Get, "/api/integration/v1/session");
+        sessionRequest.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.HeadAdmin);
+        using var session = await host.Client.SendAsync(sessionRequest);
+        var tokens = await session.Content.ReadFromJsonAsync<JsonElement>();
+        foreach (var action in new[] { "activate", "deactivate" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"/api/integration/v1/siege-mode/servers/{voiceId}/{action}")
+            {
+                Content = JsonContent.Create(new { mode = "DryRun", expectedDurationMinutes = 240, sessionId = Guid.NewGuid() })
+            };
+            request.Headers.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.HeadAdmin);
+            request.Headers.Add("Cookie", Assert.Single(session.Headers.GetValues("Set-Cookie")).Split(';')[0]);
+            request.Headers.Add(tokens.GetProperty("headerName").GetString()!, tokens.GetProperty("requestVerificationToken").GetString()!);
+            using var response = await host.Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
+        repository.Verify(r => r.SiegeMode.V1.StartSession(voiceId, It.IsAny<StartSiegeSessionDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        repository.Verify(r => r.SiegeMode.V1.EndSession(voiceId, It.IsAny<Guid>(), It.IsAny<ChangeSiegeSessionDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task SiegeMode_LoadsAllPagesAndReturnsOnlyAuthorizedServers()
     {
         await using var host = await PortalWebTestHost.CreateAsync();
         var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
         var authorized = Fixture<GameServerDto>(new { GameServerId = Guid.NewGuid(), Title = "^1Production", GameType = GameType.CallOfDuty4 });
-        var excluded = Enumerable.Range(0, 200).Select(_ => Fixture<GameServerDto>(new
+        var voiceId = Guid.NewGuid();
+        var excluded = Enumerable.Range(0, 200).Select(index => Fixture<GameServerDto>(new
         {
-            GameServerId = Guid.NewGuid(),
+            GameServerId = index == 0 ? voiceId : Guid.NewGuid(),
             Title = "Other",
-            GameType = GameType.CallOfDuty5
+            GameType = index == 0 ? GameType.TeamSpeak3 : GameType.CallOfDuty5
         })).ToArray();
         var config = Fixture<ConfigurationDto>(new
         {
@@ -506,10 +643,10 @@ public sealed class ForumIntegrationHttpTests
         });
         repository.Setup(r => r.GlobalConfigurations.V1.GetConfiguration(SiegeModeSettingsConstants.Namespace, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<ConfigurationDto>(HttpStatusCode.OK, new ApiResponse<ConfigurationDto>(config)));
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(excluded)) { Pagination = new ApiPagination(300, 201, 0, 200) }));
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, null, 200, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, null, 200, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([authorized])) { Pagination = new ApiPagination(300, 201, 200, 200) }));
         repository.Setup(r => r.SiegeMode.V1.GetCurrentSession(authorized.GameServerId, It.IsAny<CancellationToken>()))
@@ -531,6 +668,7 @@ public sealed class ForumIntegrationHttpTests
         Assert.Equal(JsonValueKind.Null, item.GetProperty("currentSession").ValueKind);
         Assert.Contains(authorized.GameServerId.ToString(), item.GetProperty("portalUrl").GetString());
         repository.Verify(r => r.SiegeMode.V1.GetCurrentSession(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Once);
+        repository.Verify(r => r.SiegeMode.V1.GetCurrentSession(voiceId, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
@@ -626,7 +764,7 @@ public sealed class ForumIntegrationHttpTests
         var config = Fixture<ConfigurationDto>(new { Namespace = SiegeModeSettingsConstants.Namespace, Configuration = JsonSerializer.Serialize(new SiegeModeSettingsDocument()) });
         repository.Setup(r => r.GlobalConfigurations.V1.GetConfiguration(SiegeModeSettingsConstants.Namespace, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<ConfigurationDto>(HttpStatusCode.OK, new ApiResponse<ConfigurationDto>(config)));
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(
                     [Fixture<GameServerDto>(new { GameServerId = id, Title = "Production", GameType = GameType.CallOfDuty4 })]))
@@ -670,7 +808,7 @@ public sealed class ForumIntegrationHttpTests
         var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
         repository.Setup(r => r.GlobalConfigurations.V1.GetConfiguration(SiegeModeSettingsConstants.Namespace, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<ConfigurationDto>(HttpStatusCode.NotFound));
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([]))
                 { Pagination = new ApiPagination(5, 0, 0, 200) }));
@@ -1060,7 +1198,7 @@ public sealed class ForumIntegrationHttpTests
         await using var host = await PortalWebTestHost.CreateAsync();
         var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
         var serverId = Guid.NewGuid();
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(
@@ -1123,7 +1261,7 @@ public sealed class ForumIntegrationHttpTests
         var now = DateTime.UtcNow;
         const string privateName = "private-player";
         const string ip = "192.0.2.7";
-        repository.Setup(r => r.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(r => r.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(
@@ -1264,7 +1402,11 @@ public sealed class ForumIntegrationHttpTests
             .ReturnsAsync(new ApiResult<PublicServerRotationsDto>(HttpStatusCode.OK,
                 new ApiResponse<PublicServerRotationsDto>(new PublicServerRotationsDto
                 {
-                    Servers = [new() { GameServerId = Guid.NewGuid(), Title = "Server", IsObservedHistory = true }]
+                    Servers =
+                    [
+                        new() { GameServerId = Guid.NewGuid(), Title = "Server", GameType = GameType.CallOfDuty4, IsObservedHistory = true },
+                        new() { GameServerId = Guid.NewGuid(), Title = "Voice", GameType = GameType.TeamSpeak3 }
+                    ]
                 })));
 
         using var response = await host.Client.GetAsync("/api/integration/v1/rotations");
@@ -1272,6 +1414,7 @@ public sealed class ForumIntegrationHttpTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(body.GetProperty("servers")[0].GetProperty("isObservedHistory").GetBoolean());
+        Assert.Single(body.GetProperty("servers").EnumerateArray());
         Assert.False(body.TryGetProperty("telemetryProperties", out _));
     }
 
@@ -1421,7 +1564,7 @@ public sealed class ForumIntegrationHttpTests
         var server = Newtonsoft.Json.JsonConvert.DeserializeObject<GameServerDto>(
             Newtonsoft.Json.JsonConvert.SerializeObject(new { GameServerId = id }))!;
         Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>())
-            .Setup(repository => repository.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+            .Setup(repository => repository.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 0, 50, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([server]))));
@@ -1452,12 +1595,12 @@ public sealed class ForumIntegrationHttpTests
             services.AddSingleton(settings.Object);
         });
         var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
-        repository.Setup(client => client.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(client => client.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 0, 50, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(servers.Take(50)))
                 { Pagination = new ApiPagination(51, 51, 0, 50) }));
-        repository.Setup(client => client.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+        repository.Setup(client => client.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled,
                 50, 50, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(servers.Skip(50)))
@@ -1483,19 +1626,22 @@ public sealed class ForumIntegrationHttpTests
         await using var host = await PortalWebTestHost.CreateAsync();
         var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
         var id = Guid.NewGuid();
+        var voiceId = Guid.NewGuid();
         var server = Fixture<GameServerDto>(new { GameServerId = id, GameType = GameType.CallOfDuty4 });
-        var live = Fixture<GameServerLiveStatusDto>(new { ServerId = id, CurrentPlayers = 7 });
-        var dashboard = Fixture<DashboardSummaryDto>(new { TotalPlayersOnline = 7, UnclaimedBanCount = 2, OpenReportCount = 3 });
+        var live = Fixture<GameServerLiveStatusDto>(new { ServerId = id, IsOnline = true, CurrentPlayers = 7 });
+        var voice = Fixture<GameServerDto>(new { GameServerId = voiceId, GameType = GameType.TeamSpeak3 });
+        var voiceLive = Fixture<GameServerLiveStatusDto>(new { ServerId = voiceId, IsOnline = true, CurrentPlayers = 9 });
+        var dashboard = Fixture<DashboardSummaryDto>(new { TotalPlayersOnline = 16, UnclaimedBanCount = 2, OpenReportCount = 3 });
         repository.Setup(client => client.Dashboard.V1.GetDashboardSummary(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<DashboardSummaryDto>(HttpStatusCode.OK, new ApiResponse<DashboardSummaryDto>(dashboard)));
-        repository.Setup(client => client.GameServers.V1.GetGameServers(null, null, null, 0, 200,
+        repository.Setup(client => client.GameServers.V1.GetGameServers(It.IsAny<GameType[]?>(), null, null, 0, 200,
                 GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
-                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([server]))
-                { Pagination = new ApiPagination(1, 1, 0, 200) }));
+                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([server, voice]))
+                { Pagination = new ApiPagination(3, 2, 0, 200) }));
         repository.Setup(client => client.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerLiveStatusDto>>(HttpStatusCode.OK,
-                new ApiResponse<CollectionModel<GameServerLiveStatusDto>>(new CollectionModel<GameServerLiveStatusDto>([live]))));
+                new ApiResponse<CollectionModel<GameServerLiveStatusDto>>(new CollectionModel<GameServerLiveStatusDto>([live, voiceLive]))));
         repository.Setup(client => client.Players.V1.GetPlayers(null, null, null, 0, 1, PlayersOrder.LastSeenDesc, PlayerEntityOptions.None))
             .ReturnsAsync(new ApiResult<CollectionModel<PlayerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<PlayerDto>>(new CollectionModel<PlayerDto>([]))
@@ -1550,6 +1696,8 @@ public sealed class ForumIntegrationHttpTests
         Assert.Equal(windowHours == 24 ? 0 : 10, body.GetProperty("activePlayers24h").GetInt32());
         Assert.Equal(windowHours == 48 ? 0 : 20, body.GetProperty("activePlayers48h").GetInt32());
         Assert.Equal(7, body.GetProperty("onlineByGame")[0].GetProperty("playersOnline").GetInt32());
+        Assert.Equal(7, body.GetProperty("playersOnline").GetInt32());
+        Assert.Single(body.GetProperty("onlineByGame").EnumerateArray());
         Assert.Equal(2, body.GetProperty("unclaimedBans").GetInt32());
     }
 

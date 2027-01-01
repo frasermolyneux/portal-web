@@ -3,6 +3,7 @@ using MX.Api.Abstractions;
 using Newtonsoft.Json;
 using System.Net;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Dashboard;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.GameServers;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Players;
 using XtremeIdiots.Portal.Web.IntegrationTests.Authentication;
@@ -15,6 +16,119 @@ namespace XtremeIdiots.Portal.Web.IntegrationTests.Workflows.ServerAdmin;
 [Trait("Category", "HttpIntegration")]
 public sealed class OverviewEndpointTests
 {
+    [Theory]
+    [InlineData("/ServerAdmin/GetRconPlayers")]
+    [InlineData("/ServerAdmin/GetOverviewStatistics")]
+    [InlineData("/MapManager/Manage")]
+    public async Task VoiceGameOperations_ReturnExplicitUnsupportedStatus(string path)
+    {
+        var scenario = new MapControlScenario();
+        var properties = Newtonsoft.Json.Linq.JObject.FromObject(scenario.GameServer);
+        properties[nameof(GameServerDto.GameType)] = nameof(GameType.TeamSpeak3);
+        var voice = properties.ToObject<GameServerDto>()!;
+        scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServer(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(voice)));
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+
+        using var response = await host.Client.GetAsync($"{path}/{scenario.GameServerId}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("not supported", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VoiceMetadata_RemainsManageableWithoutGameSiegeControls()
+    {
+        var scenario = new MapControlScenario();
+        var properties = Newtonsoft.Json.Linq.JObject.FromObject(scenario.GameServer);
+        properties[nameof(GameServerDto.GameType)] = nameof(GameType.TeamSpeak3);
+        properties[nameof(GameServerDto.Title)] = "Synthetic voice metadata";
+        var voice = properties.ToObject<GameServerDto>()!;
+        scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServer(scenario.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(voice)));
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+
+        using var response = await host.Client.GetAsync($"/GameServers/Details/{scenario.GameServerId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains(voice.Title!, html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Enable Siege Mode", html, StringComparison.Ordinal);
+        Assert.Contains($"/GameServers/Edit/{scenario.GameServerId}", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/ServerAdmin/ChatLogIndex")]
+    [InlineData("/ServerAdmin/ServerEventsIndex")]
+    public async Task GameEventSelectors_ExcludeVoice(string path)
+    {
+        var scenario = new MapControlScenario();
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+
+        using var response = await host.Client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains($"<option value=\"{GameType.CallOfDuty4}\">", html, StringComparison.Ordinal);
+        Assert.DoesNotContain($"<option value=\"{GameType.TeamSpeak3}\">", html, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("/ServerAdmin", false)]
+    [InlineData("/Status/AgentStatus", false)]
+    [InlineData("/GameServers", true)]
+    public async Task MixedInventory_PreservesGenericVoiceManagementButExcludesGameOperations(string path, bool includesVoice)
+    {
+        var scenario = new MapControlScenario();
+        var properties = Newtonsoft.Json.Linq.JObject.FromObject(scenario.GameServer);
+        properties[nameof(GameServerDto.GameServerId)] = Guid.NewGuid();
+        properties[nameof(GameServerDto.GameType)] = nameof(GameType.TeamSpeak3);
+        properties[nameof(GameServerDto.Title)] = "Synthetic voice inventory";
+        properties[nameof(GameServerDto.AgentEnabled)] = true;
+        var voice = properties.ToObject<GameServerDto>()!;
+        scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServers(
+                It.IsAny<GameType[]?>(), It.IsAny<Guid[]?>(), It.IsAny<GameServerFilter?>(),
+                0, It.IsAny<int>(), GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([voice, scenario.GameServer]))));
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+
+        using var response = await host.Client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains(scenario.GameServer.Title!, html, StringComparison.Ordinal);
+        Assert.Equal(includesVoice, html.Contains(voice.Title!, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task DashboardUtilization_ExcludesVoiceServers()
+    {
+        var scenario = new MapControlScenario();
+        var utilization = JsonConvert.DeserializeObject<ServerUtilizationCollectionDto>(JsonConvert.SerializeObject(new
+        {
+            Servers = new[]
+            {
+                new { ServerId = Guid.NewGuid(), Title = "Game utilization", GameType = "CallOfDuty4" },
+                new { ServerId = Guid.NewGuid(), Title = "Voice utilization", GameType = "TeamSpeak3" }
+            }
+        }))!;
+        scenario.RepositoryClient.Setup(r => r.Dashboard.V1.GetServerUtilization(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<ServerUtilizationCollectionDto>(HttpStatusCode.OK, new ApiResponse<ServerUtilizationCollectionDto>(utilization)));
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+
+        using var response = await host.Client.GetAsync("/Dashboard/GetOverviewUtilization");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var html = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Game utilization", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("Voice utilization", html, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

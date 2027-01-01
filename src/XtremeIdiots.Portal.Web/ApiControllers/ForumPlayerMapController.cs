@@ -29,7 +29,8 @@ public sealed class ForumPlayerMapController(
         var skip = 0;
         do
         {
-            var page = await repository.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+            var page = await repository.GameServers.V1.GetGameServers(
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled,
                 skip, pageSize, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
             if (!page.IsSuccess || page.Result?.Data?.Items is not { } items ||
                 page.Result.Pagination?.FilteredCount is not { } total)
@@ -42,7 +43,7 @@ public sealed class ForumPlayerMapController(
             foreach (var server in items)
             {
                 count++;
-                if (server.ServerListEnabled)
+                if (server.ServerListEnabled && server.GameType != GameType.TeamSpeak3)
                     publicServers.TryAdd(server.GameServerId, server.GameType);
             }
 

@@ -59,7 +59,7 @@ public class BannersController(
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var gameServersApiResponse = await repositoryApiClient.GameServers.V1.GetGameServers(
-                null, null, GameServerFilter.ServerListEnabled, 0, 50,
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled, 0, 50,
                 GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
 
             if (gameServersApiResponse?.IsSuccess != true || gameServersApiResponse.Result?.Data?.Items is null)
@@ -81,7 +81,7 @@ public class BannersController(
                 while (servers.Count < filteredCount)
                 {
                     var page = await repositoryApiClient.GameServers.V1.GetGameServers(
-                        null, null, GameServerFilter.ServerListEnabled, servers.Count, 50,
+                        [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled, servers.Count, 50,
                         GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
                     if (!page.IsSuccess || page.Result?.Data?.Items is null || !page.Result.Data.Items.Any())
                     {
@@ -101,6 +101,8 @@ public class BannersController(
                 return StatusCode(StatusCodes.Status503ServiceUnavailable, "Failed to retrieve complete server banner data");
             }
 
+            servers.RemoveAll(server => server.GameType == GameType.TeamSpeak3);
+            serverIds = servers.Select(server => server.GameServerId).ToArray();
             var configs = await configurationReadService.GetAsync(
                 serverIds, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (serverIds.Any(id => !configs.ContainsKey(id)))

@@ -31,6 +31,29 @@ public sealed class MapExperienceServiceTests : IDisposable
         return new(repository.Object, cache, coordinator, services.GetRequiredService<IServiceScopeFactory>());
     }
 
+    [Fact]
+    public async Task Rotations_ExcludeVoiceFromRawAndBrowsableCachedSnapshots()
+    {
+        var id = Guid.NewGuid();
+        repository.Setup(r => r.MapRotations.V1.GetPublicServerRotations(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<PublicServerRotationsDto>(HttpStatusCode.OK,
+                new ApiResponse<PublicServerRotationsDto>(new PublicServerRotationsDto
+                {
+                    Servers =
+                    [
+                        new() { GameServerId = Guid.NewGuid(), GameType = GameType.TeamSpeak3, Maps = [new() { MapName = "mp_voice" }] },
+                        new() { GameServerId = id, GameType = GameType.CallOfDuty4, Maps = [new() { MapName = "mp_game" }] }
+                    ]
+                })));
+        repository.Setup(r => r.LiveStatus.V1.GetAllGameServerLiveStatuses(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<GameServerLiveStatusDto>>(HttpStatusCode.ServiceUnavailable));
+        var service = CreateService();
+
+        Assert.Equal(id, Assert.Single((await service.Rotations(CancellationToken.None)).Servers).GameServerId);
+        Assert.Equal(id, Assert.Single((await service.BrowsableRotations(CancellationToken.None)).Servers).GameServerId);
+        repository.Verify(r => r.MapRotations.V1.GetPublicServerRotations(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Theory]
     [InlineData("^2Public ^1name", "Public name")]
     [InlineData("^2", "Backend name")]

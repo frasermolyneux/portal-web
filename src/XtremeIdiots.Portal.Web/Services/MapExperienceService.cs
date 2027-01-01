@@ -29,7 +29,7 @@ public sealed class MapExperienceService(
                 var names = await namesTask.ConfigureAwait(false);
                 return data with
                 {
-                    Servers = [.. data.Servers.Select(server =>
+                    Servers = [.. data.Servers.Where(server => server.GameType != GameType.TeamSpeak3).Select(server =>
                     {
                         var title = CodColorHelper.PlainText(names?.GetValueOrDefault(server.GameServerId) ?? "");
                         return server with { Title = string.IsNullOrWhiteSpace(title) ? CodColorHelper.PlainText(server.Title) : title };

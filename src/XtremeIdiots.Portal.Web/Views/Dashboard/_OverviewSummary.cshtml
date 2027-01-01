@@ -4,10 +4,10 @@
 <div class="row mb-4">
     <div class="col-lg-3 col-md-6 mb-3"><div class="ibox"><div class="ibox-content">
         <h5 class="text-muted fw-normal mt-0">Servers</h5>
-        <h2 class="stat-value mt-2 mb-1"><span class="text-success">@summary.OnlineServerCount</span> <small class="text-muted fs-6">/ @summary.TotalServers</small></h2>
+        <h2 class="stat-value mt-2 mb-1"><span class="text-success">@(Model.GameServerOnline?.ToString() ?? "—")</span> <small class="text-muted fs-6">/ @(Model.GameServerTotal?.ToString() ?? "—")</small></h2>
     </div></div></div>
     <div class="col-lg-3 col-md-6 mb-3"><div class="ibox"><div class="ibox-content">
-        <h5 class="text-muted fw-normal mt-0">Players Online</h5><h2 class="stat-value mt-2 mb-1">@summary.TotalPlayersOnline</h2><small class="text-muted">Across all servers</small>
+        <h5 class="text-muted fw-normal mt-0">Players Online</h5><h2 class="stat-value mt-2 mb-1">@(Model.GamePlayersOnline?.ToString() ?? "—")</h2><small class="text-muted">Across game servers</small>
     </div></div></div>
     <div class="col-lg-3 col-md-6 mb-3"><div class="ibox"><div class="ibox-content">
         <h5 class="text-muted fw-normal mt-0">Unclaimed Bans</h5><h2 class="stat-value mt-2 mb-1 @(summary.UnclaimedBanCount > 0 ? "text-warning" : "text-success")">@summary.UnclaimedBanCount</h2>

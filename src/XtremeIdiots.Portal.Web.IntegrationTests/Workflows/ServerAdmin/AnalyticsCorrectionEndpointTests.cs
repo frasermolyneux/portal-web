@@ -155,7 +155,7 @@ public sealed class AnalyticsCorrectionEndpointTests
     {
         var scenario = new MapControlScenario();
         scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServers(
-                null, null, GameServerFilter.ServerListEnabled, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+                It.IsAny<GameType[]?>(), null, GameServerFilter.ServerListEnabled, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([]))));
         scenario.RepositoryClient.Setup(r => r.RecentPlayers.V1.GetRecentPlayers(

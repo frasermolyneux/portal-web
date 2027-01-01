@@ -66,10 +66,11 @@ public sealed class ForumIntegrationController(
         var total = -1;
         do
         {
-            var response = await repository.GameServers.V1.GetGameServers(null, null, null, servers.Count, pageSize,
+            var response = await repository.GameServers.V1.GetGameServers(
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, null, servers.Count, pageSize,
                 GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccess || response.Result?.Data?.Items is not { } items ||
-                (response.Result.Pagination?.FilteredCount ?? response.Result.Pagination?.TotalCount) is not { } count || count < 0)
+                response.Result.Pagination?.FilteredCount is not { } count || count < 0)
             {
                 logger.LogWarning("Forum Siege server list unavailable: {StatusCode}", response.StatusCode);
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
@@ -100,6 +101,8 @@ public sealed class ForumIntegrationController(
         var rows = new List<object>();
         foreach (var server in servers)
         {
+            if (server.GameType == GameType.TeamSpeak3)
+                continue;
             if (!(await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
                 continue;
 
@@ -146,6 +149,8 @@ public sealed class ForumIntegrationController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        if (server.GameType == GameType.TeamSpeak3)
+            return NotFound();
         if (!(await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
             return Forbid();
         var actor = User.XtremeIdiotsId();
@@ -195,6 +200,8 @@ public sealed class ForumIntegrationController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
+        if (server.GameType == GameType.TeamSpeak3)
+            return NotFound();
         if (!(await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
             return Forbid();
         var actor = User.XtremeIdiotsId();
@@ -438,7 +445,7 @@ public sealed class ForumIntegrationController(
     public async Task<IActionResult> Rotations(CancellationToken cancellationToken)
     {
         var rotations = await maps.Rotations(cancellationToken).ConfigureAwait(false);
-        return Ok(new { rotations.Servers });
+        return Ok(new { Servers = rotations.Servers.Where(server => server.GameType != GameType.TeamSpeak3) });
     }
 
     [HttpGet("maps")]
@@ -515,7 +522,7 @@ public sealed class ForumIntegrationController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        var servers = result.Servers.Select(row => new
+        var servers = result.Servers.Where(row => row.GameServer.GameType != GameType.TeamSpeak3).Select(row => new
         {
             title = CodColorHelper.PlainText(string.IsNullOrWhiteSpace(row.LiveStatus?.Title) ? row.GameServer.Title : row.LiveStatus.Title),
             gameType = row.GameServer.GameType.ToString(),
@@ -600,7 +607,8 @@ public sealed class ForumIntegrationController(
     {
         var now = DateTime.UtcNow;
         var summaryTask = repository.Dashboard.V1.GetDashboardSummary(cancellationToken);
-        var serversTask = repository.GameServers.V1.GetGameServers(null, null, null, 0, 200,
+        var serversTask = repository.GameServers.V1.GetGameServers(
+            [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, null, 0, 200,
             GameServerOrder.ServerListPosition, cancellationToken);
         var liveTask = repository.LiveStatus.V1.GetAllGameServerLiveStatuses(cancellationToken);
         var trackedTask = repository.Players.V1.GetPlayers(null, null, null, 0, 1, PlayersOrder.LastSeenDesc, PlayerEntityOptions.None);
@@ -627,7 +635,7 @@ public sealed class ForumIntegrationController(
         }
 
         var serverList = servers.Result.Data.Items.ToList();
-        if (servers.Result.Pagination?.TotalCount is not { } serverCount)
+        if (servers.Result.Pagination?.FilteredCount is not { } serverCount)
         {
             logger.LogWarning("Forum aggregate statistics require a server count");
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
@@ -635,7 +643,8 @@ public sealed class ForumIntegrationController(
 
         while (serverList.Count < serverCount)
         {
-            var page = await repository.GameServers.V1.GetGameServers(null, null, null, serverList.Count, 200,
+            var page = await repository.GameServers.V1.GetGameServers(
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, null, serverList.Count, 200,
                 GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
             if (!page.IsSuccess || page.Result?.Data?.Items is null || !page.Result.Data.Items.Any())
             {
@@ -652,15 +661,15 @@ public sealed class ForumIntegrationController(
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
 
-        var byServer = live.Result.Data.Items.GroupBy(status => status.ServerId)
+        var byServer = live.Result.Data.Items.Where(status => status.IsOnline).GroupBy(status => status.ServerId)
             .ToDictionary(group => group.Key, group => group.First().CurrentPlayers);
-        var byGame = serverList.GroupBy(server => server.GameType)
+        var byGame = serverList.Where(server => server.GameType != GameType.TeamSpeak3).GroupBy(server => server.GameType)
             .Select(group => new GameOnlineCount(group.Key.ToString(),
                 group.Sum(server => byServer.GetValueOrDefault(server.GameServerId))))
             .OrderBy(item => item.GameType).ToArray();
 
         var actions = dashboard.RecentActions24h;
-        return Ok(new AggregateStats(now, dashboard.TotalPlayersOnline, byGame, trackedCount,
+        return Ok(new AggregateStats(now, byGame.Sum(game => game.PlayersOnline), byGame, trackedCount,
             day.Sum(game => game.ActivePlayers), twoDays.Sum(game => game.ActivePlayers), dashboard.UnclaimedBanCount, dashboard.OpenReportCount,
             actions is null ? null : new ActionCounts(actions.Bans, actions.TempBans, actions.Kicks, actions.Warnings, actions.Observations)));
     }

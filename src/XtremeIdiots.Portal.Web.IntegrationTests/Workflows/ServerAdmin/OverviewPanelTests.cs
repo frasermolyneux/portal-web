@@ -150,7 +150,7 @@ public sealed class OverviewPanelTests
     {
         var scenario = new MapControlScenario();
         scenario.RepositoryClient.Setup(r => r.GameServers.V1.GetGameServers(
-                null, null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+                It.IsAny<GameType[]?>(), null, null, 0, 200, GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
                 new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>([scenario.GameServer]))));
         await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);
