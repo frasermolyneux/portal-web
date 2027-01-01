@@ -230,7 +230,7 @@ public class MapManagerController(
 
         if (authResult is not null)
             return (authResult, null);
-        return gameServerData.GameType == Repository.Abstractions.Constants.V1.GameType.TeamSpeak3
+        return gameServerData.GameType == GameType.TeamSpeak3
             ? (BadRequest("Maps are not supported for voice servers."), null)
             : (null, gameServerData);
     }

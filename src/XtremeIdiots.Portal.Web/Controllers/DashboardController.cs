@@ -1,8 +1,8 @@
 using Microsoft.ApplicationInsights;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using MX.Observability.ApplicationInsights.Auditing;
 using MX.Api.Abstractions;
+using MX.Observability.ApplicationInsights.Auditing;
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.LiveStatus;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
@@ -65,10 +65,11 @@ public class DashboardController(
                 return null;
             }
 
-            return (inventory.Value.Total, online.Length, online.Sum(status => status.CurrentPlayers));
+            return (inventory.Value.EnabledIds.Count,
+                online.Count(status => inventory.Value.EnabledIds.Contains(status.ServerId)),
+                online.Sum(status => status.CurrentPlayers));
 
-            async Task<ApiResult<CollectionModel<GameServerLiveStatusDto>>> GetLiveStatuses() =>
-                await repositoryApiClient.LiveStatus.V1.GetAllGameServerLiveStatuses(cancellationToken).ConfigureAwait(false);
+            async Task<ApiResult<CollectionModel<GameServerLiveStatusDto>>> GetLiveStatuses() => await repositoryApiClient.LiveStatus.V1.GetAllGameServerLiveStatuses(cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException exception)
         {
@@ -83,13 +84,13 @@ public class DashboardController(
         }
     }
 
-    private async Task<(int Total, HashSet<Guid> Ids)?> GetGameServerInventory(CancellationToken cancellationToken)
+    private async Task<(HashSet<Guid> Ids, HashSet<Guid> EnabledIds)?> GetGameServerInventory(CancellationToken cancellationToken)
     {
         const int pageSize = 200;
         var gameTypes = Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3).ToArray();
         var ids = new HashSet<Guid>();
+        var enabledIds = new HashSet<Guid>();
         var seenIds = new HashSet<Guid>();
-        var total = 0;
         var skip = 0;
         int? expectedCount = null;
         do
@@ -124,13 +125,13 @@ public class DashboardController(
                     continue;
                 ids.Add(server.GameServerId);
                 if (server.AgentEnabled)
-                    total++;
+                    enabledIds.Add(server.GameServerId);
             }
 
             skip += page.Length;
         } while (skip < expectedCount);
 
-        return (total, ids);
+        return (ids, enabledIds);
     }
 
     [HttpGet]

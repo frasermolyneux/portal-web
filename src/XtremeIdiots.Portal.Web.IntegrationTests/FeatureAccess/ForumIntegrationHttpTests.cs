@@ -137,6 +137,7 @@ public sealed class ForumIntegrationHttpTests
             Assert.Equal(HttpStatusCode.NotFound, rejected.StatusCode);
             Assert.Null(rejected.Headers.Location);
         }
+
         repository.Verify(r => r.LiveStatus.V1.GetGameServerLivePlayers(voiceId, It.IsAny<CancellationToken>()), Times.Never);
         repository.Verify(r => r.GameServersStats.V1.GetGameServerStatusStats(voiceId, It.IsAny<DateTime>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -619,6 +620,7 @@ public sealed class ForumIntegrationHttpTests
             using var response = await host.Client.SendAsync(request);
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
+
         repository.Verify(r => r.SiegeMode.V1.StartSession(voiceId, It.IsAny<StartSiegeSessionDto>(), It.IsAny<CancellationToken>()), Times.Never);
         repository.Verify(r => r.SiegeMode.V1.EndSession(voiceId, It.IsAny<Guid>(), It.IsAny<ChangeSiegeSessionDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }

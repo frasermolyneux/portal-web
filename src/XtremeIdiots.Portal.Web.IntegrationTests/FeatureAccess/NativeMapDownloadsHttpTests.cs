@@ -167,6 +167,30 @@ public sealed partial class NativeMapDownloadsHttpTests
         Assert.Equal("DM", entries[2].GetProperty("gameMode").GetString());
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable)]
+    public async Task ServerRotation_MissingMetadataDoesNotReadCachedRotations(HttpStatusCode metadataStatus, HttpStatusCode expected)
+    {
+        await using var host = await CreateHost();
+        var id = Guid.NewGuid();
+        SetRotation(host, new PublicServerRotationDto
+        {
+            GameServerId = id,
+            GameType = GameType.CallOfDuty4,
+            Maps = [new() { MapName = "mp_stale" }]
+        });
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        repository.Setup(r => r.GameServers.V1.GetGameServer(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(metadataStatus));
+
+        using var response = await host.Client.GetAsync($"/Servers/GetPublicMapRotation/{id}");
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+        Assert.DoesNotContain("mp_stale", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        repository.Verify(r => r.MapRotations.V1.GetPublicServerRotations(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Fact]
     public async Task PublicInsights_NormalizesMapFamily_RejectsHiddenOrMismatchedServers_AndValidatesFilters()
     {
@@ -352,10 +376,20 @@ public sealed partial class NativeMapDownloadsHttpTests
 
     private static void SetRotation(PortalWebTestHost host, PublicServerRotationDto server)
     {
-        Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>())
-                .Setup(r => r.MapRotations.V1.GetPublicServerRotations(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new ApiResult<PublicServerRotationsDto>(HttpStatusCode.OK,
-                    new ApiResponse<PublicServerRotationsDto>(new PublicServerRotationsDto { Servers = [server] })));
+        var repository = Mock.Get(host.Services.GetRequiredService<IRepositoryApiClient>());
+        repository.Setup(r => r.MapRotations.V1.GetPublicServerRotations(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<PublicServerRotationsDto>(HttpStatusCode.OK,
+                new ApiResponse<PublicServerRotationsDto>(new PublicServerRotationsDto { Servers = [server] })));
+        var metadata = Newtonsoft.Json.JsonConvert.DeserializeObject<GameServerDto>(
+            Newtonsoft.Json.JsonConvert.SerializeObject(new
+            {
+                server.GameServerId,
+                server.GameType,
+                server.Title,
+                ServerListEnabled = true
+            }))!;
+        repository.Setup(r => r.GameServers.V1.GetGameServer(server.GameServerId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(metadata)));
     }
 
     [Fact]

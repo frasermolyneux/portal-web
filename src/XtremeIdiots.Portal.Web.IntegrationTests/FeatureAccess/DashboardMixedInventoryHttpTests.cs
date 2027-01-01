@@ -58,7 +58,7 @@ public sealed class DashboardMixedInventoryHttpTests
         using var response = await host.Client.GetAsync("/Dashboard/GetOverviewSummary");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-        Assert.Contains(">2</span> <small class=\"text-muted fs-6\">/ 2</small>", html, StringComparison.Ordinal);
+        Assert.Contains(">1</span> <small class=\"text-muted fs-6\">/ 2</small>", html, StringComparison.Ordinal);
         Assert.Contains(">12</h2>", html, StringComparison.Ordinal);
         Assert.Contains(">23</h2>", html, StringComparison.Ordinal);
         Assert.DoesNotContain(">111</h2>", html, StringComparison.Ordinal);

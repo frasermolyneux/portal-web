@@ -223,13 +223,19 @@ public class ServersController(
             try
             {
                 var server = await repositoryApiClient.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
+                if (server.IsNotFound)
+                    return NotFound(new { error = "Game server not found." });
                 if (server.Result?.Data?.GameType == GameType.TeamSpeak3)
                     return NotFound(new { error = "Voice servers do not have game map rotations." });
-                if (!server.IsSuccess && !server.IsNotFound)
+                if (!server.IsSuccess || server.Result?.Data is null)
+                {
+                    Logger.LogWarning("Public map rotation server metadata unavailable: {StatusCode}", server.StatusCode);
                     return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Server metadata is unavailable." });
+                }
             }
             catch (HttpRequestException exception)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
                     return NotFound(new { error = "Game server not found." });
                 Logger.LogWarning(exception, "Public map rotation server lookup failed for {ServerId}", id);
