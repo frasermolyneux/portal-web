@@ -49,6 +49,7 @@ internal static class AuthorizationMatrix
 
     public static IReadOnlyList<AuthorizationMatrixEntry> Entries { get; } =
     [
+        Entry(AuthPolicies.Voice_Read, null, HeadAdminAndAbove, directPermissionAssignable: false),
         Entry(AuthPolicies.MapRotations_Read, null, GameAdminAndAbove),
         Entry(AuthPolicies.MapRotations_Write, GameType.CallOfDuty4, GameAdminAndAbove),
         Entry(AuthPolicies.MapRotations_Deploy, GameType.CallOfDuty4, GameAdminAndAbove),
@@ -129,6 +130,7 @@ internal static class AuthorizationMatrix
 
     public static IReadOnlyList<string> NonAssignablePolicies { get; } =
     [
+        AuthPolicies.Voice_Read,
         AuthPolicies.GlobalSettings_Admin,
         AuthPolicies.GameServers_Admin_SiegeMode,
         AuthPolicies.Users_Read,

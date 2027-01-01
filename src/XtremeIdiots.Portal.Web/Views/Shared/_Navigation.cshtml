@@ -8,6 +8,7 @@
 @using XtremeIdiots.Portal.Repository.Abstractions.Extensions.V1
 @inject IAuthorizationService AuthorizationService
 @inject SignInManager<IdentityUser> SignInManager
+@inject IConfiguration Configuration
 
 @functions {
     private bool IsAnyControllerSelected(params string[] controllers)
@@ -90,6 +91,14 @@
                data-testid="nav-home">
                 <i class="fa-solid fa-fw fa-house" aria-hidden="true"></i> Home
             </a>
+
+            @if (Guid.TryParse(Configuration["Voice:ServerId"], out var voiceServerId) && voiceServerId != Guid.Empty)
+            {
+                <a class="nav-link text-white @Html.IsSelected("Voice", "Index")" asp-controller="Voice" asp-action="Index"
+                   data-testid="nav-voice">
+                    <i class="fa-solid fa-fw fa-headset" aria-hidden="true"></i> TeamSpeak
+                </a>
+            }
 
             <a policy="@AuthPolicies.Dashboard_Read" class="nav-link text-white @Html.IsSelected("Dashboard", "Index")"
                asp-controller="Dashboard" asp-action="Index" data-testid="nav-dashboard">

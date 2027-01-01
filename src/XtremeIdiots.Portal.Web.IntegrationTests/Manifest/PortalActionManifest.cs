@@ -24,10 +24,10 @@ internal static class PortalActionManifest
     public static IReadOnlyDictionary<PortalActionKind, int> ApprovedCounts { get; } =
         new Dictionary<PortalActionKind, int>
         {
-            [PortalActionKind.BrowserPage] = 99,
+            [PortalActionKind.BrowserPage] = 102,
             [PortalActionKind.DownloadOrStream] = 3,
             [PortalActionKind.ExternalCallback] = 3,
-            [PortalActionKind.HttpEndpoint] = 144,
+            [PortalActionKind.HttpEndpoint] = 145,
             [PortalActionKind.StateChange] = 82,
         };
 
@@ -65,6 +65,7 @@ internal static class PortalActionManifest
             descriptor.ActionName.StartsWith("Search", StringComparison.Ordinal) ||
             descriptor.ActionName is "Browse" or "Status" or "WhoAmI" ||
             (descriptor.ControllerName == "Maps" && descriptor.ActionName == "Insights") ||
+            (descriptor.ControllerName == "Voice" && descriptor.ActionName == "PublicSnapshot") ||
             (descriptor.ControllerName == "MapDownloads" && isSafeMethod && descriptor.ActionName != "Index")
             ? PortalActionKind.HttpEndpoint
             : !isSafeMethod && (!isApiController || IsMutationAction(descriptor.ActionName))
