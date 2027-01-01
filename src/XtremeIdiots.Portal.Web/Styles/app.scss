@@ -58,6 +58,7 @@
 @use 'features/connected-players';
 @use 'features/analytics';
 @use 'features/rules-audit';
+@use 'features/voice';
 
 // 7. Vendor - Third-party library overrides
 @use 'vendor/bootstrap-overrides';

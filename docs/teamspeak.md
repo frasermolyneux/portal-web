@@ -17,7 +17,11 @@ Portal visit reports unknown status; the
 integration endpoint returns 503. No synthetic production roster is provided.
 
 `/Voice` shows all observed channels and public nicknames, including empty,
-spacer and password-protected channels. Country flags use collector-provided
+spacer and password-protected channels, as a collapsible tree in a fixed-height
+scrollable window. Siblings follow the collector's `order`. Top-level TeamSpeak
+spacers (`[cspacer]`, `[lspacer]`, `[rspacer]`, `[*spacer]`) render as headings
+or rules instead of their raw names. Channels without icon data use a lock or
+chat fallback glyph. Country flags use collector-provided
 country data and local assets, never client IP lookups. Unknown means no current
 trustworthy complete observation is available; `observedUtc` may still identify a
 historical complete observation. Only Unknown with a null `observedUtc` means
@@ -27,11 +31,19 @@ the elevated tree is explicitly last observed, not live.
 Dependency failures return 503, not an empty-online response. Refresh is a normal
 GET; no mutations or identity linking are implemented.
 
-`/Voice/Admin` and `/Voice/Profile/{id}?skip=0` require `Voice.Read`: authenticated
-Webmaster, Senior Admin or Head Admin of any game. The elevated tree includes
-channel metadata and member profile links. Sessions are paginated in groups of
-20 and labelled as observational/inferred; an unclosed session is not proof of
-current presence. A voice identity is not a verified Portal or player identity.
+`/Voice/Admin` requires `Voice.Read`: authenticated Webmaster, Senior Admin or
+Head Admin of any game. The elevated tree adds channel metadata, server groups
+and member profile links.
+
+`/Voice/Clients` lists observed voice identities with latest session country,
+session count and first/last seen, searchable by nickname or exact unique ID.
+`/Voice/Profile/{id}?skip=0` shows identity details (including the TeamSpeak
+unique ID) and sessions. Both require `VoiceProfiles.Read`, which has the same
+roles as `Voice.Read` and is not grantable as an additional permission. The
+unique ID is never shown on the public view or in the public feed. Sessions are
+paginated in groups of 20 and labelled as observational/inferred; an unclosed
+session is not proof of current presence. A voice identity is not a verified
+Portal or player identity.
 
 ## Mixed server inventories
 

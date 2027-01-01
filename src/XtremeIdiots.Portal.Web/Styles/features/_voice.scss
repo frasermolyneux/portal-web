@@ -1,0 +1,100 @@
+// TeamSpeak channel tree
+.voice-tree-window {
+    height: min(34rem, 70vh);
+    overflow: auto;
+    padding: 0.5rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    background: var(--bs-body-bg);
+    color: var(--bs-body-color);
+}
+
+.voice-tree,
+.voice-tree__branch {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.voice-tree__branch {
+    margin-left: 0.6rem;
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--bs-border-color);
+}
+
+.voice-tree__row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0.15rem 0.25rem;
+    border-radius: var(--bs-border-radius-sm);
+
+    &:hover {
+        background: var(--bs-tertiary-bg);
+    }
+}
+
+summary.voice-tree__row {
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+        display: none;
+    }
+}
+
+.voice-tree__toggle {
+    flex: 0 0 1rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.7rem;
+}
+
+details[open] > summary > .voice-tree__toggle {
+    transform: rotate(90deg);
+}
+
+.voice-tree__icon {
+    flex: 0 0 1rem;
+    color: var(--bs-secondary-color);
+}
+
+img.voice-tree__icon {
+    object-fit: contain;
+}
+
+.voice-tree__name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.voice-tree__member .voice-tree__icon {
+    color: var(--bs-primary);
+}
+
+.voice-tree__count {
+    margin-left: auto;
+}
+
+.voice-tree__spacer {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-weight: 600;
+
+    &--centre {
+        text-align: center;
+    }
+
+    &--right {
+        text-align: right;
+    }
+}
+
+.voice-tree__meta {
+    margin: 0 0 0.15rem 2.5rem;
+    color: var(--bs-secondary-color);
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+}

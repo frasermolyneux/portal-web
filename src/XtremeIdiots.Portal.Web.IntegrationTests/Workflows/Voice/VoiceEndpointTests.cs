@@ -2,6 +2,7 @@ using Moq;
 using MX.Api.Abstractions;
 using System.Net;
 using System.Text.Json;
+using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Voice;
 using XtremeIdiots.Portal.Web.IntegrationTests.Authentication;
 using XtremeIdiots.Portal.Web.IntegrationTests.Hosting;
@@ -171,10 +172,12 @@ public sealed class VoiceEndpointTests
             host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, role);
         using var tree = await host.Client.GetAsync("/Voice/Admin");
         using var profile = await host.Client.GetAsync($"/Voice/Profile/{VoiceScenario.IdentityId}?skip=20");
+        using var listing = await host.Client.GetAsync("/Voice/Clients");
         if (allowed)
         {
             Assert.Equal(HttpStatusCode.OK, tree.StatusCode);
             Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, listing.StatusCode);
             Assert.Contains("Elevated-only topic", await tree.Content.ReadAsStringAsync());
             Assert.Contains("Not observed closed", await profile.Content.ReadAsStringAsync());
             scenario.Repository.Verify(r => r.Voice.V1.GetSessions(VoiceScenario.IdentityId, null, null, 20, 20, It.IsAny<CancellationToken>()), Times.Once);
@@ -183,8 +186,39 @@ public sealed class VoiceEndpointTests
         {
             Assert.NotEqual(HttpStatusCode.OK, tree.StatusCode);
             Assert.NotEqual(HttpStatusCode.OK, profile.StatusCode);
+            Assert.NotEqual(HttpStatusCode.OK, listing.StatusCode);
+            using var data = await host.Client.PostAsync("/Voice/GetProfilesAjax", new StringContent("{}"));
+            Assert.NotEqual(HttpStatusCode.OK, data.StatusCode);
+            scenario.Repository.Verify(r => r.Voice.V1.GetProfiles(It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<VoiceProfilesOrder>(), It.IsAny<CancellationToken>()), Times.Never);
             scenario.Repository.Verify(r => r.Voice.V1.GetSnapshot(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
             scenario.Repository.Verify(r => r.Voice.V1.GetProfile(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         }
+    }
+
+    [Theory]
+    [InlineData(/*lang=json,strict*/ "{\"start\":\"abc\"}")]
+    [InlineData("not json")]
+    [InlineData(null)]
+    public async Task ClientListingRejectsInvalidInput(string? body)
+    {
+        var scenario = new VoiceScenario();
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.Configure);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+        using var page = await host.Client.GetAsync("/Voice/Clients");
+        var token = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(),
+            "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/Voice/GetProfilesAjax")
+        {
+            // A null body stands for a search longer than the repository accepts.
+            Content = new StringContent(body ?? $"{{\"length\":10,\"search\":{{\"value\":\"{new string('a', 129)}\"}}}}")
+        };
+        request.Headers.Add("RequestVerificationToken", token);
+        request.Headers.Add("Cookie", string.Join("; ", page.Headers.GetValues("Set-Cookie").Select(value => value.Split(';', 2)[0])));
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Invalid request data", await response.Content.ReadAsStringAsync());
     }
 }

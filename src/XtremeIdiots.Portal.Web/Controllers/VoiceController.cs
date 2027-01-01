@@ -69,7 +69,14 @@ public sealed class VoiceController(IRepositoryApiClient repository, IConfigurat
     }
 
     [HttpGet]
-    [Authorize(Policy = AuthPolicies.Voice_Read)]
+    [Authorize(Policy = AuthPolicies.VoiceProfiles_Read)]
+    public IActionResult Clients()
+    {
+        return View();
+    }
+
+    [HttpGet]
+    [Authorize(Policy = AuthPolicies.VoiceProfiles_Read)]
     public async Task<IActionResult> Profile(Guid id, int skip = 0, CancellationToken cancellationToken = default)
     {
         if (!ModelState.IsValid || id == Guid.Empty || skip < 0 || skip > int.MaxValue - 20)

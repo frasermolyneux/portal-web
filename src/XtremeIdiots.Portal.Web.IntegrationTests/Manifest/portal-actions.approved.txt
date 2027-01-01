@@ -99,6 +99,7 @@ XtremeIdiots.Portal.Web.ApiControllers.UserSearchController#Users#GET#UserSearch
 XtremeIdiots.Portal.Web.ApiControllers.UsersController#GetGameModeratorsAjax#POST#User/GetGameModeratorsAjax#(System.Nullable<XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType>)|HttpEndpoint
 XtremeIdiots.Portal.Web.ApiControllers.UsersController#GetPermissionsReportAjax#POST#User/GetPermissionsReportAjax#(System.Nullable<XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType>,System.String)|HttpEndpoint
 XtremeIdiots.Portal.Web.ApiControllers.UsersController#GetUsersAjax#POST#User/GetUsersAjax#()|HttpEndpoint
+XtremeIdiots.Portal.Web.ApiControllers.VoiceController#GetProfilesAjax#POST#Voice/GetProfilesAjax#()|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.AdminActionsController#Claim#GET#AdminActions/Claim#(System.Guid)|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.AdminActionsController#ClaimConfirmed#POST#AdminActions/Claim#(System.Guid,System.Guid)|StateChange
 XtremeIdiots.Portal.Web.Controllers.AdminActionsController#Create#GET#AdminActions/Create#(System.Guid,XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.AdminActionType)|BrowserPage
@@ -331,6 +332,7 @@ XtremeIdiots.Portal.Web.Controllers.UserController#RemoveUserClaim#POST#User/Rem
 XtremeIdiots.Portal.Web.Controllers.UserController#TeamAccess#GET#User/TeamAccess#(System.Nullable<XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType>)|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.UserController#UpdateUserNotificationPreferences#POST#User/UpdateUserNotificationPreferences#(XtremeIdiots.Portal.Web.ViewModels.ManageUserNotificationPreferencesUpdateModel)|StateChange
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Admin#GET#Voice/Admin#()|BrowserPage
+XtremeIdiots.Portal.Web.Controllers.VoiceController#Clients#GET#Voice/Clients#()|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Index#GET#Voice/Index#()|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Profile#GET#Voice/Profile#(System.Guid,System.Int32)|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.VoiceController#PublicSnapshot#GET#api/integration/v1/voice#()|HttpEndpoint

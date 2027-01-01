@@ -1,6 +1,7 @@
 @model XtremeIdiots.Portal.Web.ViewModels.VoiceTreeViewModel
 @using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Voice
 @using XtremeIdiots.Portal.Web.Auth.Constants
+@using XtremeIdiots.Portal.Web.ViewModels
 @{
     ViewData["Title"] = "TeamSpeak";
     var snapshot = Model.Snapshot;
@@ -54,39 +55,18 @@
                 }
                 @if (!neverCompletelyObserved)
                 {
-                    @foreach (var (channel, depth) in Model.OrderedChannels())
+                    @if (snapshot.Channels.Count > 0)
                     {
-                        <section class="border rounded p-3 mb-2" aria-label="@channel.Name">
-                            <h6 class="fs-6"><span class="text-muted">@(new string('>', Math.Min(depth, 12)))</span> <i class="fa-solid fa-fw @(channel.IsSpacer ? "fa-minus" : "fa-comments")" aria-hidden="true"></i> @channel.Name
-                                @if (channel.PasswordProtected) { <span class="badge text-bg-secondary">Password protected</span> }
-                            </h6>
-                            @if (Model.Elevated?.Channels.FirstOrDefault(c => c.ChannelId == channel.ChannelId) is { } metadata)
-                            {
-                                <p class="text-muted mb-1">@metadata.Topic</p>
-                                <p class="small">@metadata.Description</p>
-                            }
-                            <ul class="list-unstyled mb-0">
-                                @if (Model.Elevated is { } admin)
+                        <div class="voice-tree-window" tabindex="0" role="region" aria-label="TeamSpeak channels and observed clients">
+                            <ul class="voice-tree">
+                                @foreach (var node in Model.ChannelTree())
                                 {
-                                    @foreach (var member in admin.Members.Where(m => m.ChannelId == channel.ChannelId).OrderBy(m => m.Order))
-                                    {
-                                        <li><flag-image country-code="@member.CountryCode" alt="@(member.CountryName ?? "Country unknown")" />
-                                            <a asp-action="Profile" asp-route-id="@member.VoiceIdentityId">@member.Nickname</a>
-                                            <span class="text-muted small">Groups: @string.Join(", ", member.ServerGroupIds)</span>
-                                        </li>
-                                    }
-                                }
-                                else
-                                {
-                                    @foreach (var member in snapshot.Members.Where(m => m.ChannelId == channel.ChannelId).OrderBy(m => m.Order))
-                                    {
-                                        <li><flag-image country-code="@member.CountryCode" alt="@(member.CountryName ?? "Country unknown")" /> @member.Nickname</li>
-                                    }
+                                    <partial name="_ChannelNode" model="new VoiceChannelNodeViewModel(Model, node)" />
                                 }
                             </ul>
-                        </section>
+                        </div>
                     }
-                    @if (snapshot.Channels.Count == 0 && snapshot.State == VoiceSnapshotState.Online)
+                    else if (snapshot.State == VoiceSnapshotState.Online)
                     {
                         <p class="text-muted">No channels were returned in this observation.</p>
                     }
