@@ -31,8 +31,18 @@ public class VoiceController(
         {
             using var reader = new StreamReader(Request.Body);
             var body = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            var model = JsonConvert.DeserializeObject<DataTableAjaxPostModel>(body);
-            if (model is null || model.Start < 0)
+            DataTableAjaxPostModel? model;
+            try
+            {
+                model = JsonConvert.DeserializeObject<DataTableAjaxPostModel>(body);
+            }
+            catch (JsonException)
+            {
+                return BadRequest("Invalid request data");
+            }
+
+            // The repository rejects longer filters.
+            if (model is null || model.Start < 0 || model.Search?.Value?.Length > 128)
                 return BadRequest("Invalid request data");
 
             var response = await repositoryApiClient.Voice.V1.GetProfiles(model.Search?.Value, model.Start,

@@ -195,4 +195,30 @@ public sealed class VoiceEndpointTests
             scenario.Repository.Verify(r => r.Voice.V1.GetProfile(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         }
     }
+
+    [Theory]
+    [InlineData(/*lang=json,strict*/ "{\"start\":\"abc\"}")]
+    [InlineData("not json")]
+    [InlineData(null)]
+    public async Task ClientListingRejectsInvalidInput(string? body)
+    {
+        var scenario = new VoiceScenario();
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.Configure);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.SeniorAdmin);
+        using var page = await host.Client.GetAsync("/Voice/Clients");
+        var token = System.Text.RegularExpressions.Regex.Match(await page.Content.ReadAsStringAsync(),
+            "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/Voice/GetProfilesAjax")
+        {
+            // A null body stands for a search longer than the repository accepts.
+            Content = new StringContent(body ?? $"{{\"length\":10,\"search\":{{\"value\":\"{new string('a', 129)}\"}}}}")
+        };
+        request.Headers.Add("RequestVerificationToken", token);
+        request.Headers.Add("Cookie", string.Join("; ", page.Headers.GetValues("Set-Cookie").Select(value => value.Split(';', 2)[0])));
+
+        using var response = await host.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Invalid request data", await response.Content.ReadAsStringAsync());
+    }
 }

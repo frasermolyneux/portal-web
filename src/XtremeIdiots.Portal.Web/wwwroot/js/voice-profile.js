@@ -4,6 +4,8 @@ document.addEventListener('click', function (e) {
     if (source && navigator.clipboard) {
         navigator.clipboard.writeText(source.textContent).then(function () {
             window.toastr?.success('Copied to clipboard');
+        }).catch(function () {
+            window.toastr?.error('Could not copy to clipboard');
         });
     }
 });
