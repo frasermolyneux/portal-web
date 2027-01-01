@@ -63,6 +63,7 @@ internal static class AuthorizationMatrix
         Entry(AuthPolicies.GameServers_Credentials_FileTransport_Write, GameType.CallOfDuty4, HeadAdminAndAbove),
         Entry(AuthPolicies.GameServers_Credentials_Rcon_Read, (GameType.CallOfDuty4, serverId), GameAdminAndAbove),
         Entry(AuthPolicies.GameServers_Credentials_Rcon_Write, GameType.CallOfDuty4, HeadAdminAndAbove),
+        Entry(AuthPolicies.GameServers_Credentials_TeamSpeak_Write, GameType.TeamSpeak3, SeniorAdminOnly, directPermissionAssignable: false),
         Entry(AuthPolicies.GameServers_Maps_Read, GameType.CallOfDuty4, GameAdminAndAbove),
         Entry(AuthPolicies.GameServers_Maps_Deploy, GameType.CallOfDuty4, GameAdminAndAbove),
         Entry(AuthPolicies.GameServers_BanFileMonitors_Read, null, HeadAdminAndAbove),
@@ -131,6 +132,7 @@ internal static class AuthorizationMatrix
     public static IReadOnlyList<string> NonAssignablePolicies { get; } =
     [
         AuthPolicies.Voice_Read,
+        AuthPolicies.GameServers_Credentials_TeamSpeak_Write,
         AuthPolicies.GlobalSettings_Admin,
         AuthPolicies.GameServers_Admin_SiegeMode,
         AuthPolicies.Users_Read,

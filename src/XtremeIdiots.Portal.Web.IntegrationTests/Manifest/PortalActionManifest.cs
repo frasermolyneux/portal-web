@@ -28,7 +28,7 @@ internal static class PortalActionManifest
             [PortalActionKind.DownloadOrStream] = 3,
             [PortalActionKind.ExternalCallback] = 3,
             [PortalActionKind.HttpEndpoint] = 145,
-            [PortalActionKind.StateChange] = 82,
+            [PortalActionKind.StateChange] = 83,
         };
 
     private readonly static string[] downloadActionNames =

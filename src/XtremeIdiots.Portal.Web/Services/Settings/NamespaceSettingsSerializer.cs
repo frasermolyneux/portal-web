@@ -13,6 +13,7 @@ using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Rcon;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Screenshots;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.ServerList;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.SiegeMode;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Voice;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.VpnProtection;
 using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.WelcomeMessages;
 using XtremeIdiots.Portal.Web.ViewModels;
@@ -30,6 +31,30 @@ public sealed class NamespaceSettingsSerializer : INamespaceSettingsSerializer
     public HashSet<string> DeletedNamespaces { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
 
     IReadOnlyCollection<string> INamespaceSettingsSerializer.DeletedNamespaces => DeletedNamespaces;
+
+    public bool TryBuildTeamSpeakQueryConfiguration(
+        TeamSpeakQuerySettingsViewModel model, string? existingPassword, out string? configuration, out IReadOnlyList<string> errors)
+    {
+        configuration = null;
+        var document = new TeamSpeakQuerySettingsDocument
+        {
+            SchemaVersion = TeamSpeakQuerySettingsConstants.SchemaVersion,
+            Hostname = model.Hostname?.Trim(),
+            Port = model.Port,
+            VirtualServerId = model.VirtualServerId,
+            Username = model.Username?.Trim(),
+            Password = string.IsNullOrWhiteSpace(model.Password) ? existingPassword : model.Password,
+            HostKeyFingerprint = model.HostKeyFingerprint?.Trim(),
+            PublicHostname = model.PublicHostname?.Trim(),
+            VoicePort = model.VoicePort
+        };
+        errors = new TeamSpeakQuerySettingsValidator().Validate(document).Errors;
+        if (errors.Count != 0)
+            return false;
+
+        configuration = JsonSerializer.Serialize(document, configJsonOptions);
+        return true;
+    }
 
     public IReadOnlyList<(string Namespace, string Configuration)> BuildGlobalSettingsConfigurations(GlobalSettingsViewModel model)
     {

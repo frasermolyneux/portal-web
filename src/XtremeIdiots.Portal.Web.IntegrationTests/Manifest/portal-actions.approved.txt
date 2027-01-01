@@ -164,6 +164,7 @@ XtremeIdiots.Portal.Web.Controllers.GameServersController#Edit#GET#GameServers/E
 XtremeIdiots.Portal.Web.Controllers.GameServersController#Edit#POST#GameServers/Edit#(XtremeIdiots.Portal.Web.ViewModels.GameServerEditViewModel)|StateChange
 XtremeIdiots.Portal.Web.Controllers.GameServersController#Index#GET#GameServers/Index#()|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.GameServersController#Reorder#GET#GameServers/Reorder#()|BrowserPage
+XtremeIdiots.Portal.Web.Controllers.GameServersController#SaveTeamSpeakQuery#POST#GameServers/SaveTeamSpeakQuery#(System.Guid,XtremeIdiots.Portal.Web.ViewModels.TeamSpeakQuerySettingsViewModel)|StateChange
 XtremeIdiots.Portal.Web.Controllers.GlobalSettingsController#Index#GET#GlobalSettings/Index#()|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.GlobalSettingsController#Index#POST#GlobalSettings/Index#(XtremeIdiots.Portal.Web.ViewModels.GlobalSettingsViewModel)|StateChange
 XtremeIdiots.Portal.Web.Controllers.HealthCheckController#Status#GET#HealthCheck/Status#()|HttpEndpoint

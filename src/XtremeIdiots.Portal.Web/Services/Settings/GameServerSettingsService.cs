@@ -1,5 +1,6 @@
 using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Configurations;
+using XtremeIdiots.Portal.Settings.Contracts.V1.Contracts.Voice;
 using XtremeIdiots.Portal.Web.ViewModels;
 
 namespace XtremeIdiots.Portal.Web.Services.Settings;
@@ -9,6 +10,17 @@ public sealed class GameServerSettingsService(
     INamespaceSettingsSerializer namespaceSettingsSerializer) : IGameServerSettingsService
 {
     public IReadOnlyCollection<string> DeletedNamespaces => namespaceSettingsSerializer.DeletedNamespaces;
+
+    public bool TryBuildTeamSpeakQueryConfiguration(
+        TeamSpeakQuerySettingsViewModel model, ConfigurationDto? existing, out string? configuration, out IReadOnlyList<string> errors)
+    {
+        configuration = null;
+        TeamSpeakQuerySettingsDocument? savedSettings = null;
+        if (existing is not null && !namespaceSettingsParser.TryParseTeamSpeakQuerySettings(existing, out savedSettings, out errors))
+            return false;
+
+        return namespaceSettingsSerializer.TryBuildTeamSpeakQueryConfiguration(model, savedSettings?.Password, out configuration, out errors);
+    }
 
     public bool TryValidateVpnProtectionSettings(ConfigurationDto config, out IReadOnlyList<string> errors)
     {

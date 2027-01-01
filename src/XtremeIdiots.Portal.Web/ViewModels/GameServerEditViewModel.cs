@@ -32,6 +32,12 @@ public class GameServerEditViewModel : IValidatableObject
     /// </summary>
     public GameServerViewModel GameServer { get; set; } = new();
 
+    [BindNever, ValidateNever]
+    public bool CanEditTeamSpeakQuery { get; set; }
+
+    [ValidateNever]
+    public TeamSpeakQuerySettingsViewModel TeamSpeakQuery { get; set; } = new();
+
     // File transport configuration (parsed from "ftp" or "sftp" config namespace)
 
     [DisplayName("File Transport Hostname")]

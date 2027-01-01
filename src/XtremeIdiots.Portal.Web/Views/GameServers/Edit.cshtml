@@ -3,6 +3,7 @@
 
 @{
     ViewData["Title"] = "Edit Game Server";
+    var isTeamSpeak = Model.GameServer.GameType == XtremeIdiots.Portal.Repository.Abstractions.Constants.V1.GameType.TeamSpeak3;
 }
 
 <div class="wrapper wrapper-content animated fadeInRight">
@@ -22,6 +23,8 @@
                                     data-bs-target="#general-tab" type="button" role="tab" aria-controls="general-tab"
                                     aria-selected="true">General</button>
                         </li>
+                        @if (!isTeamSpeak)
+                        {
                         @if (Model.CanEditFileTransport)
                         {
                             <li class="nav-item @(Model.GameServer.FileTransportEnabled ? "" : "d-none")"
@@ -121,6 +124,7 @@
                                         type="button" role="tab" aria-controls="cod4x-tab" aria-selected="false">CoD4x Integration</button>
                             </li>
                         }
+                        }
                     </ul>
 
                     <div class="tab-content" id="serverConfigTabContent">
@@ -130,6 +134,8 @@
                             @await Html.PartialAsync("ConfigurationSections/_GeneralConfiguration", Model)
                         </div>
 
+                        @if (!isTeamSpeak)
+                        {
                         @if (Model.CanEditFileTransport)
                         {
                             <div class="tab-pane fade" id="filetransfer-tab" role="tabpanel"
@@ -209,6 +215,7 @@
                                 @await Html.PartialAsync("ConfigurationSections/_Cod4xConfiguration", Model)
                             </div>
                         }
+                        }
 
                     </div>
 
@@ -232,6 +239,14 @@
         </div>
 
     </form>
+
+    @if (isTeamSpeak && Model.CanEditTeamSpeakQuery)
+    {
+        <div policy="@XtremeIdiots.Portal.Web.Auth.Constants.AuthPolicies.GameServers_Credentials_TeamSpeak_Write"
+             policy-resource="@Model.GameServer.GameType">
+            @await Html.PartialAsync("ConfigurationSections/_TeamSpeakQueryConfiguration", Model)
+        </div>
+    }
 
 </div>
 

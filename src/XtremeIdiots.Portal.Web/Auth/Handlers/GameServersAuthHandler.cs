@@ -41,6 +41,9 @@ public class GameServersAuthHandler : IAuthorizationHandler
                 case GameServersCredentialsRconWrite:
                     HandleCredentialsRconWrite(context, requirement);
                     break;
+                case GameServersCredentialsTeamSpeakWrite:
+                    BaseAuthorizationHelper.CheckSeniorAdminAccess(context, requirement);
+                    break;
 
                 // Maps
                 case GameServersMapsRead:
