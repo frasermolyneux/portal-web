@@ -8,8 +8,11 @@ environment name). The provider selects and trims that namespace; a bare stored
 `Voice:ServerId` key is not selected. Update `Sentinel` under the same label and
 allow request-driven refresh after its five-minute refresh interval, or restart
 the application. Verify navigation and the projection after activation.
-This is a voice source, not a GameType 25
-game-server record. Without configuration navigation hides the feature and a direct
+The GUID identifies a repository server record with `GameType.TeamSpeak3`.
+Record creation and activation are separately owned and must wait until every
+inventory consumer supports that type. The web application resolves Repository
+client and abstractions v6.0.8; v6.0.4 cannot decode the `TeamSpeak3` enum value.
+Without configuration navigation hides the feature and a direct
 Portal visit reports unknown status; the
 integration endpoint returns 503. No synthetic production roster is provided.
 
@@ -29,6 +32,19 @@ Webmaster, Senior Admin or Head Admin of any game. The elevated tree includes
 channel metadata and member profile links. Sessions are paginated in groups of
 20 and labelled as observational/inferred; an unclosed session is not proof of
 current presence. A voice identity is not a verified Portal or player identity.
+
+## Mixed server inventories
+
+TeamSpeak records are excluded from ordinary game-server lists, banners, forum
+game feeds, game analytics, map rotations and game-agent dashboards, regardless
+of public-list or agent flags. Filtered repository queries preserve game-only
+paging and counts. Missing game-count evidence is unavailable, not zero.
+
+Generic `GameServers` administration retains TeamSpeak records for metadata,
+credentials and normal management. Its game-admin detail link redirects to
+generic server details rather than presenting game-player status. Game RCON,
+map operations and Siege Mode reject voice servers before invoking game
+integrations; dedicated voice views remain read-only.
 
 ## portal-invision contract
 

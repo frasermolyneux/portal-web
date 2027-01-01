@@ -228,6 +228,10 @@ public class MapManagerController(
                 gameServerData).ConfigureAwait(false);
         }
 
-        return authResult != null ? (authResult, null) : (null, gameServerData);
+        if (authResult is not null)
+            return (authResult, null);
+        return gameServerData.GameType == GameType.TeamSpeak3
+            ? (BadRequest("Maps are not supported for voice servers."), null)
+            : (null, gameServerData);
     }
 }

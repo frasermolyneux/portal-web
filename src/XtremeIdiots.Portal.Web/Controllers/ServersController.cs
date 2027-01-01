@@ -39,7 +39,7 @@ public class ServersController(
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var gameServersApiResponse = await repositoryApiClient.GameServers.V1.GetGameServers(
-                null, null, GameServerFilter.ServerListEnabled, 0, 50,
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled, 0, 50,
                 GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
 
             if (!gameServersApiResponse.IsSuccess || gameServersApiResponse.Result?.Data?.Items is null)
@@ -55,6 +55,7 @@ public class ServersController(
                 : [];
 
             var result = gameServersApiResponse.Result.Data.Items
+                .Where(gs => gs.GameType != GameType.TeamSpeak3)
                 .Select(gs =>
                 {
                     liveStatusLookup.TryGetValue(gs.GameServerId, out var liveStatus);
@@ -87,6 +88,9 @@ public class ServersController(
 
             var gs = gameServerApiResponse.Result.Data;
 
+            if (gs.GameType == GameType.TeamSpeak3)
+                return NotFound(new { error = "Voice servers are not available through game server details." });
+
             if (!gs.ServerListEnabled)
             {
                 Logger.LogWarning("User {UserId} attempted to access non-public server {ServerId}", User.XtremeIdiotsId(), id);
@@ -112,6 +116,8 @@ public class ServersController(
         CancellationToken cancellationToken = default)
     {
         var response = await repositoryApiClient.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
+        if (response.Result?.Data?.GameType == GameType.TeamSpeak3)
+            return NotFound(new { error = "Voice servers do not have game server statistics." });
         if (!response.IsSuccess || response.Result?.Data is not { ServerListEnabled: true })
             return NotFound();
 
@@ -147,6 +153,9 @@ public class ServersController(
                 return StatusCode(StatusCodes.Status503ServiceUnavailable,
                     new { error = "Live player data is currently unavailable." });
             }
+
+            if (gameServerApiResponse.Result.Data.GameType == GameType.TeamSpeak3)
+                return NotFound(new { error = "Voice servers do not have game player lists." });
 
             if (!gameServerApiResponse.Result.Data.ServerListEnabled)
                 return page.HasValue ? Json(new { data = Array.Empty<object>(), nextOffset = (int?)null }) : Json(new { data = Array.Empty<object>() });
@@ -211,8 +220,35 @@ public class ServersController(
     {
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
+            try
+            {
+                var server = await repositoryApiClient.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
+                if (server.IsNotFound)
+                    return NotFound(new { error = "Game server not found." });
+                if (server.Result?.Data?.GameType == GameType.TeamSpeak3)
+                    return NotFound(new { error = "Voice servers do not have game map rotations." });
+                if (!server.IsSuccess || server.Result?.Data is null)
+                {
+                    Logger.LogWarning("Public map rotation server metadata unavailable: {StatusCode}", server.StatusCode);
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Server metadata is unavailable." });
+                }
+            }
+            catch (HttpRequestException exception)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+                    return NotFound(new { error = "Game server not found." });
+                Logger.LogWarning(exception, "Public map rotation server lookup failed for {ServerId}", id);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Server metadata is unavailable." });
+            }
+            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                Logger.LogWarning(exception, "Public map rotation server lookup timed out for {ServerId}", id);
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Server metadata is unavailable." });
+            }
+
             var rotation = (await maps.Rotations(cancellationToken).ConfigureAwait(false)).Servers
-                .SingleOrDefault(s => s.GameServerId == id);
+                .SingleOrDefault(s => s.GameServerId == id && s.GameType != GameType.TeamSpeak3);
             if (rotation is null)
             {
                 return Json(new { success = false, maps = Array.Empty<object>() });
@@ -268,7 +304,7 @@ public class ServersController(
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var publicServersTask = repositoryApiClient.GameServers.V1.GetGameServers(
-                null, null, GameServerFilter.ServerListEnabled, 0, 200,
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled, 0, 200,
                 GameServerOrder.ServerListPosition, cancellationToken);
             var recentPlayersTask = repositoryApiClient.RecentPlayers.V1.GetRecentPlayers(
                 null, null, DateTime.UtcNow.AddHours(-48), RecentPlayersFilter.GeoLocated,
@@ -289,7 +325,7 @@ public class ServersController(
             }
 
             var publicServerIds = publicServersResponse.IsSuccess && publicServersResponse.Result?.Data?.Items is not null
-                ? publicServersResponse.Result.Data.Items.Select(s => s.GameServerId).ToHashSet()
+                ? publicServersResponse.Result.Data.Items.Where(s => s.GameType != GameType.TeamSpeak3).Select(s => s.GameServerId).ToHashSet()
                 : [];
 
             var safePoints = recentPlayersResponse.Result.Data.Items
@@ -315,6 +351,9 @@ public class ServersController(
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var gameServerApiResponse = await repositoryApiClient.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
+            if (gameServerApiResponse.Result?.Data?.GameType == GameType.TeamSpeak3)
+                return NotFound(new { error = "Voice servers do not have game player maps." });
+
             if (gameServerApiResponse.IsNotFound || gameServerApiResponse.Result?.Data is { ServerListEnabled: false })
             {
                 return Json(new { players = Array.Empty<object>() });

@@ -27,6 +27,41 @@ public class MapManagerControllerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task VoiceServer_RejectsMapMutationsBeforeRemoteCalls(bool delete)
+    {
+        var serverId = Guid.NewGuid();
+        var server = Newtonsoft.Json.JsonConvert.DeserializeObject<GameServerDto>(
+            $$"""{"GameServerId":"{{serverId}}","GameType":"TeamSpeak3","Title":"Synthetic voice server"}""");
+        var repository = new Mock<IRepositoryApiClient> { DefaultValue = DefaultValue.Mock };
+        repository.Setup(x => x.GameServers.V1.GetGameServer(serverId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(server)));
+        var auth = new Mock<IAuthorizationService>();
+        auth.Setup(x => x.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), It.IsAny<string>()))
+            .ReturnsAsync(AuthorizationResult.Success());
+        var sync = new Mock<ISyncApiClient>();
+        var servers = new Mock<IServersApiClient> { DefaultValue = DefaultValue.Mock };
+        using var coordinator = new DependencyReadCoordinator();
+        using var telemetryConfiguration = new TelemetryConfiguration();
+        var sut = new MapManagerController(auth.Object, repository.Object, servers.Object, sync.Object,
+            new AdminServerRotationService(repository.Object, servers.Object, Mock.Of<IMapMetadataService>(),
+                coordinator, NullLogger<AdminServerRotationService>.Instance), new TelemetryClient(telemetryConfiguration),
+            NullLogger<MapManagerController>.Instance, new ConfigurationBuilder().Build(), Mock.Of<IAuditLogger>());
+        var context = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity([], "Synthetic")) };
+        sut.ControllerContext = new ControllerContext { HttpContext = context };
+        sut.TempData = new TempDataDictionary(context, Mock.Of<ITempDataProvider>());
+
+        var result = delete
+            ? await sut.DeleteMapFromHost(new DeleteMapFromHostModel(serverId, "mp_synthetic"))
+            : await sut.PushMapToRemote(new PushMapToRemoteViewModel { GameServerId = serverId, MapName = "mp_synthetic" });
+
+        Assert.Contains("not supported", Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result).Value), StringComparison.Ordinal);
+        sync.VerifyNoOtherCalls();
+        servers.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task PushMap_UsesAuthorizedServersGameType_AndOnlyReportsQueuedWhenAccepted(bool accepted)
     {
         var serverId = Guid.NewGuid();

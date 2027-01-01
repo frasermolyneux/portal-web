@@ -47,11 +47,12 @@ public class StatusController(
         return await ExecuteWithErrorHandlingAsync(async () =>
         {
             var gameServersApiResponse = await repositoryApiClient.GameServers.V1.GetGameServers(
-                null, null, GameServerFilter.AgentEnabled, 0, 100,
+                [.. Enum.GetValues<GameType>().Where(type => type != GameType.TeamSpeak3)],
+                null, GameServerFilter.AgentEnabled, 0, 100,
                 GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
 
             var servers = gameServersApiResponse.IsSuccess && gameServersApiResponse.Result?.Data?.Items is not null
-                ? [.. gameServersApiResponse.Result.Data.Items]
+                ? [.. gameServersApiResponse.Result.Data.Items.Where(server => server.GameType != GameType.TeamSpeak3)]
                 : new List<GameServerDto>();
 
             var liveStatusResponse = await repositoryApiClient.LiveStatus.V1.GetAllGameServerLiveStatuses(cancellationToken).ConfigureAwait(false);

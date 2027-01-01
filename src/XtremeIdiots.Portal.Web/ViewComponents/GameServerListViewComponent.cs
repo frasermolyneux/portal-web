@@ -26,14 +26,14 @@ public class GameServerListViewComponent(
     public async Task<IViewComponentResult> InvokeAsync()
     {
         var gameServersApiResponse = await repositoryApiClient.GameServers.V1.GetGameServers(
-            null, null, GameServerFilter.ServerListEnabled, 0, 50, GameServerOrder.ServerListPosition).ConfigureAwait(false);
+            [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled, 0, 50, GameServerOrder.ServerListPosition).ConfigureAwait(false);
 
         if (gameServersApiResponse.Result?.Data?.Items is null)
         {
             return View(Array.Empty<object>());
         }
 
-        var allServers = gameServersApiResponse.Result.Data.Items.ToList();
+        var allServers = gameServersApiResponse.Result.Data.Items.Where(s => s.GameType != GameType.TeamSpeak3).ToList();
 
         var serverConfigs = await configurationReadService.GetAsync(
             allServers.Select(s => s.GameServerId), cancellationToken: HttpContext.RequestAborted).ConfigureAwait(false);

@@ -13,6 +13,10 @@ public class DashboardViewModel
     /// </summary>
     public DashboardSummaryDto? Summary { get; set; }
 
+    public int? GameServerTotal { get; set; }
+    public int? GameServerOnline { get; set; }
+    public int? GamePlayersOnline { get; set; }
+
     /// <summary>
     /// Admin activity leaderboard entries.
     /// </summary>

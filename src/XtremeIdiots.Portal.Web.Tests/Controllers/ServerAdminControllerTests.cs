@@ -107,6 +107,45 @@ public class ServerAdminControllerTests
         return controller;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task VoiceServer_RejectsGameRconWithoutDispatch(bool sendCommand)
+    {
+        var id = Guid.NewGuid();
+        mockRepositoryApiClient.Setup(x => x.GameServers.V1.GetGameServer(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK,
+                new ApiResponse<GameServerDto>(CreateGameServerDto(id, GameType.TeamSpeak3))));
+        mockAuthorizationService
+            .Setup(x => x.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), AuthPolicies.GameServers_Admin_Rcon))
+            .ReturnsAsync(AuthorizationResult.Success());
+
+        var controller = CreateSut();
+        var result = sendCommand
+            ? await controller.SendSayCommand(id, "Synthetic message")
+            : await controller.GetRconPlayers(id);
+
+        Assert.Contains("not supported", Assert.IsType<string>(Assert.IsType<BadRequestObjectResult>(result).Value), StringComparison.Ordinal);
+        mockServersApiClient.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task VoiceServer_DetailRedirectsToGenericManagementWithoutGameStatus()
+    {
+        var id = Guid.NewGuid();
+        mockRepositoryApiClient.Setup(x => x.GameServers.V1.GetGameServer(id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK,
+                new ApiResponse<GameServerDto>(CreateGameServerDto(id, GameType.TeamSpeak3))));
+
+        var result = Assert.IsType<RedirectToActionResult>(await CreateSut().ServerDetail(id));
+
+        Assert.Equal("GameServers", result.ControllerName);
+        Assert.Equal("Details", result.ActionName);
+        mockRepositoryApiClient.Verify(x => x.LiveStatus.V1.GetGameServerLiveStatus(
+            It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        mockServersApiClient.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task GetMapRotation_UsesRepositoryEntriesIncludingRepeatedMapsAndModes()
     {

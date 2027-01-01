@@ -5,6 +5,7 @@
     var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     var catalogue = RulesEngineCatalogueV1.Current;
     var gameTypes = Enum.GetValues<GameType>()
+        .Where(game => game != GameType.TeamSpeak3)
         .SelectMany(game => new[]
         {
             KeyValuePair.Create(((int)game).ToString(), new { name = game.ToString(), label = game.ToDisplayName() }),

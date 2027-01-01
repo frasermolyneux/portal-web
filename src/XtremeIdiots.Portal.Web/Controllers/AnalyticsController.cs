@@ -26,7 +26,7 @@ public class AnalyticsController(
     IAuditLogger auditLogger) : BaseController(telemetryClient, logger, configuration, auditLogger)
 {
     private static IReadOnlyList<GameType> SelectableGames { get; } =
-        [.. Enum.GetValues<GameType>().Where(g => g != GameType.Unknown)];
+        [.. Enum.GetValues<GameType>().Where(g => g is not (GameType.Unknown or GameType.TeamSpeak3))];
 
     /// <summary>
     /// Landing page linking to each analytics command centre.
@@ -50,9 +50,12 @@ public class AnalyticsController(
     /// Per-game analytics command centre.
     /// </summary>
     [HttpGet]
+    [SkipStatusCodePages]
     public IActionResult Game(GameType? id)
     {
-        var selected = id is GameType gameType && gameType != GameType.Unknown ? gameType : SelectableGames[0];
+        if (id == GameType.TeamSpeak3)
+            return NotFound();
+        var selected = id is GameType gameType && SelectableGames.Contains(gameType) ? gameType : SelectableGames[0];
         return View(new AnalyticsGameViewModel
         {
             Games = SelectableGames,
@@ -64,12 +67,28 @@ public class AnalyticsController(
     /// Per-server analytics command centre.
     /// </summary>
     [HttpGet]
+    [SkipStatusCodePages]
     public async Task<IActionResult> Server(Guid? id, CancellationToken cancellationToken = default)
     {
-        return await ExecuteWithErrorHandlingAsync(async () =>
+        try
         {
             var servers = await GetServerOptionsAsync(cancellationToken).ConfigureAwait(false);
+            if (servers is null)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable);
+
             var selected = id;
+            if (selected.HasValue && !servers.Any(server => server.GameServerId == selected.Value))
+            {
+                var server = await repositoryApiClient.GameServers.V1.GetGameServer(selected.Value, cancellationToken).ConfigureAwait(false);
+                if (server.IsNotFound || server.Result?.Data?.GameType == GameType.TeamSpeak3)
+                    return NotFound();
+                if (!server.IsSuccess || server.Result?.Data is null)
+                {
+                    Logger.LogWarning("Analytics server lookup unavailable for {ServerId}", selected.Value);
+                    return StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+            }
+
             if (selected is null && servers.Count > 0)
             {
                 selected = servers[0].GameServerId;
@@ -80,7 +99,20 @@ public class AnalyticsController(
                 Servers = servers,
                 SelectedServerId = selected
             });
-        }, nameof(Server)).ConfigureAwait(false);
+        }
+        catch (HttpRequestException exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (exception.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return NotFound();
+            Logger.LogWarning(exception, "Analytics server lookup failed for {ServerId}", id);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Logger.LogWarning(exception, "Analytics server lookup timed out for {ServerId}", id);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     /// <summary>
@@ -102,20 +134,35 @@ public class AnalyticsController(
         return RedirectToAction(nameof(MapsController.Analytics), "Maps");
     }
 
-    private async Task<IReadOnlyList<AnalyticsServerOption>> GetServerOptionsAsync(CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<AnalyticsServerOption>?> GetServerOptionsAsync(CancellationToken cancellationToken)
     {
-        var response = await repositoryApiClient.GameServers.V1.GetGameServers(
-            null, null, null, 0, 200, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccess || response.Result?.Data?.Items is null)
+        try
         {
-            Logger.LogWarning("Failed to retrieve game servers for analytics selectors for user {UserId}", User.XtremeIdiotsId());
-            return [];
-        }
+            var response = await repositoryApiClient.GameServers.V1.GetGameServers(
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, null, 0, 200, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
 
-        return [.. response.Result.Data.Items
-            .Select(gs => new AnalyticsServerOption(gs.GameServerId, gs.Title ?? gs.GameServerId.ToString(), gs.GameType))
-            .OrderBy(o => o.GameType)
-            .ThenBy(o => o.Title)];
+            if (!response.IsSuccess || response.Result?.Data?.Items is null)
+            {
+                Logger.LogWarning("Failed to retrieve game servers for analytics selectors");
+                return null;
+            }
+
+            return [.. response.Result.Data.Items
+                .Where(gs => gs.GameType != GameType.TeamSpeak3)
+                .Select(gs => new AnalyticsServerOption(gs.GameServerId, gs.Title ?? gs.GameServerId.ToString(), gs.GameType))
+                .OrderBy(o => o.GameType)
+                .ThenBy(o => o.Title)];
+        }
+        catch (HttpRequestException exception)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Logger.LogWarning(exception, "Analytics server inventory lookup failed");
+            return null;
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            Logger.LogWarning(exception, "Analytics server inventory lookup timed out");
+            return null;
+        }
     }
 }

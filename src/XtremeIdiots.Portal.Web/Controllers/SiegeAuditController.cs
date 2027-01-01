@@ -93,6 +93,8 @@ public class SiegeAuditController(
         var server = serverResponse.Result.Data;
         if (!(await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
             return Forbid();
+        if (server.GameType == GameType.TeamSpeak3)
+            return BadRequest("Siege Mode is not supported for voice servers.");
 
         if (!ModelState.IsValid || serverId == Guid.Empty || sessionId == Guid.Empty ||
             !ValidPage(eventPage) || !ValidPage(actionPage) || !ValidPage(checkPage))
@@ -160,7 +162,7 @@ public class SiegeAuditController(
         Guid? serverId, DateTime? fromUtc, DateTime? toUtc, int page, CancellationToken cancellationToken)
     {
         var permittedGames = new List<GameType>();
-        foreach (var game in Enum.GetValues<GameType>().Distinct())
+        foreach (var game in Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3).Distinct())
         {
             if ((await authorization.AuthorizeAsync(User, game, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
                 permittedGames.Add(game);
@@ -183,6 +185,8 @@ public class SiegeAuditController(
             {
                 if (!seen.Add(server.GameServerId))
                     return (null, Unavailable("validate game server pagination"));
+                if (server.GameType == GameType.TeamSpeak3)
+                    continue;
                 if ((await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
                 {
                     servers.Add(server);

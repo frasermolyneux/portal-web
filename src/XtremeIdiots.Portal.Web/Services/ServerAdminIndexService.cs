@@ -16,7 +16,8 @@ public sealed class ServerAdminIndexService(IRepositoryApiClient repository, IAu
     {
         string[] requiredClaims = [UserProfileClaimType.Webmaster, UserProfileClaimType.SeniorAdmin, UserProfileClaimType.HeadAdmin, UserProfileClaimType.GameAdmin, AdditionalPermission.GameServers_Admin_Read];
         var (gameTypes, gameServerIds) = user.ClaimedGamesAndItemsForViewing(requiredClaims);
-        var response = await repository.GameServers.V1.GetGameServers(gameTypes, gameServerIds,
+        var response = await repository.GameServers.V1.GetGameServers(
+            [.. gameTypes.Where(type => type != GameType.TeamSpeak3)], gameServerIds,
             GameServerFilter.AgentEnabled, 0, 50, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccess || response.Result?.Data?.Items is null)
             return null;
@@ -25,7 +26,7 @@ public sealed class ServerAdminIndexService(IRepositoryApiClient repository, IAu
         var liveAvailable = liveResponse.IsSuccess && liveResponse.Result?.Data?.Items is not null;
         var live = liveAvailable ? liveResponse.Result!.Data!.Items!.ToDictionary(status => status.ServerId) : [];
         var rows = new List<ServerAdminGameServerViewModel>();
-        foreach (var server in response.Result.Data.Items)
+        foreach (var server in response.Result.Data.Items.Where(server => server.GameType != GameType.TeamSpeak3))
         {
             if (!(await authorization.AuthorizeAsync(user, server.GameType, AuthPolicies.GameServers_Admin_Read).ConfigureAwait(false)).Succeeded)
                 continue;

@@ -33,6 +33,22 @@ public sealed class SiegeModeControllerTests
     private readonly Mock<IAuthorizationService> authorization = new();
     private readonly Guid serverId = Guid.NewGuid();
 
+    [Fact]
+    public async Task Activate_RejectsVoiceEvenWhenUserHasGamePermissions()
+    {
+        SetupServer(true);
+        var server = JsonConvert.DeserializeObject<GameServerDto>(
+            JsonConvert.SerializeObject(new { GameServerId = serverId, GameType = GameType.TeamSpeak3, Title = "Synthetic voice server" }))!;
+        repository.Setup(r => r.GameServers.V1.GetGameServer(serverId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<GameServerDto>(HttpStatusCode.OK, new ApiResponse<GameServerDto>(server)));
+        authorization.Setup(x => x.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), GameType.TeamSpeak3, AuthPolicies.GameServers_Admin_SiegeMode))
+            .ReturnsAsync(AuthorizationResult.Success());
+
+        Assert.IsType<BadRequestObjectResult>(await CreateSut().Activate(serverId, Guid.NewGuid(), 240, "Enforce", default));
+        repository.Verify(r => r.SiegeMode.V1.StartSession(It.IsAny<Guid>(), It.IsAny<StartSiegeSessionDto>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Theory]
     [InlineData("DryRun", SiegeSessionMode.DryRun)]
     [InlineData("Enforce", SiegeSessionMode.Enforce)]

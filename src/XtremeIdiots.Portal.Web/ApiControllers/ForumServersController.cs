@@ -30,7 +30,8 @@ public sealed class ForumServersController(
         int? total = null;
         do
         {
-            var response = await repository.GameServers.V1.GetGameServers(null, null, GameServerFilter.ServerListEnabled,
+            var response = await repository.GameServers.V1.GetGameServers(
+                [.. Enum.GetValues<GameType>().Where(game => game != GameType.TeamSpeak3)], null, GameServerFilter.ServerListEnabled,
                 servers.Count, pageSize, GameServerOrder.ServerListPosition, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccess || response.Result?.Data?.Items is not { } items ||
                 response.Result.Pagination?.FilteredCount is not { } count || count < 0 ||
@@ -59,7 +60,7 @@ public sealed class ForumServersController(
             return Unavailable("duplicate server data");
 
         var byServer = live.ToDictionary(status => status.ServerId);
-        var publicServers = servers.Where(server => server.ServerListEnabled)
+        var publicServers = servers.Where(server => server.ServerListEnabled && server.GameType != GameType.TeamSpeak3)
             .OrderBy(server => server.ServerListPosition).ThenBy(server => server.GameServerId).ToArray();
         return Ok(new
         {
@@ -94,7 +95,7 @@ public sealed class ForumServersController(
             return BadRequest();
 
         var server = await repository.GameServers.V1.GetGameServer(id, cancellationToken).ConfigureAwait(false);
-        if (server.IsNotFound || server.Result?.Data is { ServerListEnabled: false })
+        if (server.IsNotFound || server.Result?.Data is { ServerListEnabled: false } or { GameType: GameType.TeamSpeak3 })
             return NotFound();
         if (!server.IsSuccess || server.Result?.Data is not { ServerListEnabled: true } data || data.GameServerId != id)
             return Unavailable("public server lookup");

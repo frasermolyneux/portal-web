@@ -199,7 +199,7 @@ public sealed class SiegeModeController(
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 
-            servers.AddRange(items);
+            servers.AddRange(items.Where(server => server.GameType != GameType.TeamSpeak3));
             if (items.Length < pageSize)
                 break;
         }
@@ -293,6 +293,8 @@ public sealed class SiegeModeController(
 
         if (!(await authorization.AuthorizeAsync(User, server.GameType, AuthPolicies.GameServers_Admin_SiegeMode).ConfigureAwait(false)).Succeeded)
             return (null, Forbid());
+        if (server.GameType == GameType.TeamSpeak3)
+            return (null, BadRequest("Siege Mode is not supported for voice servers."));
         return (server, null);
     }
 }

@@ -130,7 +130,7 @@ public sealed class RulesAuditController(
             var items = response.Result.Data.Items.ToArray();
             if (items.Any(server => server.GameServerId == Guid.Empty || !seen.Add(server.GameServerId)))
                 return null;
-            servers.AddRange(items);
+            servers.AddRange(items.Where(server => server.GameType != GameType.TeamSpeak3));
             if (items.Length < ServerPageSize)
                 return servers;
             if (skip > int.MaxValue - ServerPageSize)

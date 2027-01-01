@@ -35,6 +35,26 @@ public sealed class RulesAuditControllerTests
                 new ApiResponse<CollectionModel<RuleExecutionAuditDto>>(new CollectionModel<RuleExecutionAuditDto>(items))));
 
     [Fact]
+    public async Task Index_ExcludesVoiceFromGameServerSelector()
+    {
+        var controller = CreateController();
+        SetExecutions();
+        var servers = JsonConvert.DeserializeObject<GameServerDto[]>(JsonConvert.SerializeObject(new[]
+        {
+            new { GameServerId = Guid.NewGuid(), GameType = GameType.TeamSpeak3, Title = "Synthetic voice server" },
+            new { GameServerId = serverId, GameType = GameType.CallOfDuty4, Title = "Synthetic game server" }
+        }))!;
+        repository.Setup(api => api.GameServers.V1.GetGameServers(
+                null, null, null, It.IsAny<int>(), It.IsAny<int>(), GameServerOrder.ServerListPosition, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<CollectionModel<GameServerDto>>(HttpStatusCode.OK,
+                new ApiResponse<CollectionModel<GameServerDto>>(new CollectionModel<GameServerDto>(servers))));
+
+        var view = Assert.IsType<ViewResult>(await controller.Index(null, null, null, null));
+
+        Assert.Equal(serverId, Assert.Single(Assert.IsType<RulesAuditViewModel>(view.Model).Servers).GameServerId);
+    }
+
+    [Fact]
     public async Task Index_SearchesAcrossFeaturesAndServersByDefault()
     {
         var controller = CreateController();

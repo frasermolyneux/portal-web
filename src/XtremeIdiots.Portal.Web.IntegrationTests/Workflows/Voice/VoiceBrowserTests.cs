@@ -23,7 +23,7 @@ public sealed class VoiceBrowserTests
         await Assertions.Expect(browser.Page.Locator(".ibox-content script")).ToHaveCountAsync(0);
         await Assertions.Expect(browser.Page.Locator(".ibox-content a")).ToHaveCountAsync(0);
         await browser.Page.Locator(".wrapper-content").EvaluateAsync("async root => await Promise.all(root.getAnimations().map(animation => animation.finished))");
-        Assert.True(await browser.Page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= innerWidth"));
+        await browser.Page.WaitForFunctionAsync("() => document.documentElement.scrollWidth <= innerWidth");
         await Screenshot(browser.Page, $"voice-public-{width}-{theme}");
         await browser.Page.GetByRole(AriaRole.Link, new() { Name = "Elevated view", Exact = true }).ClickAsync();
         await Assertions.Expect(browser.Page.Locator(".ibox-content")).ToContainTextAsync("Elevated-only topic");
