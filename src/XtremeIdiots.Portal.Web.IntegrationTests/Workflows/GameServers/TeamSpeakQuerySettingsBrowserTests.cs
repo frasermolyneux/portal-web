@@ -25,7 +25,7 @@ public sealed class TeamSpeakQuerySettingsBrowserTests
                 written = dto.Configuration;
                 var saved = JsonConvert.DeserializeObject<ConfigurationDto>(
                     JsonConvert.SerializeObject(new { Namespace = "teamspeak-query", Configuration = written }))!;
-                TeamSpeakQuerySettingsHttpTests.SetConfigurations(scenario, [saved]);
+                TeamSpeakQuerySettingsHttpTests.SetQueryConfiguration(scenario, saved);
             })
             .ReturnsAsync(new ApiResult(HttpStatusCode.OK));
         await using var browser = await BrowserFixture.CreateAsync(TestPrincipalProfiles.SeniorAdmin, scenario.ConfigureServices);

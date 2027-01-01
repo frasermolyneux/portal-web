@@ -31,14 +31,17 @@ without Base64 padding.
 
 The password field is always empty, including after failed submissions. A
 blank password retains the freshly read saved password; initial configuration
-requires one. The typed settings service passes credentials only to the
+requires one. Reads request only `teamspeak-query`, so unrelated transport
+credentials cannot block the editor; only a 404 establishes an absent namespace.
+The typed settings service passes credentials only to the
 Repository configuration API, which externalizes the password to its existing
 `{server-guid}-teamspeak-query-password` Key Vault secret. No credentials are
 included in portal telemetry or validation diagnostics.
 
 Unsupported, malformed or extended saved documents are read-only to avoid
 discarding data. TeamSpeak metadata saves do not require game-only settings or
-mutate configuration namespaces or feature flags. Saving query settings does
+mutate configuration namespaces or feature flags; the metadata PATCH leaves
+feature and transport fields unset, preserving concurrent changes. Saving query settings does
 not create a server record, set `Voice:ServerId`, enable a collector or test a
 live connection.
 

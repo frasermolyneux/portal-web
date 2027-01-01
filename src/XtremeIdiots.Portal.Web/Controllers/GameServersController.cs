@@ -340,8 +340,17 @@ public class GameServersController(
                 editModel.ApplyAvailableRequiredTags(requiredTagOptions, isRequiredTagsCatalogAvailable);
                 await PopulateRuleCapabilitiesAsync(editModel, gameServerData.GameServerId, gameServerData.GameType, cancellationToken).ConfigureAwait(false);
             }
-            else if (!editModel.CanEditTeamSpeakQuery)
+            else
             {
+                if (editModel.CanEditTeamSpeakQuery)
+                {
+                    var (querySettings, queryError) = await ReadTeamSpeakQueryAsync(id, cancellationToken).ConfigureAwait(false);
+                    if (queryError is not null)
+                        return queryError;
+                    if (querySettings is not null)
+                        PopulateConfigFromNamespace(editModel, querySettings);
+                }
+
                 return View(editModel);
             }
 
@@ -361,13 +370,6 @@ public class GameServersController(
                 {
                     foreach (var config in configsResult.Result.Data.Items)
                     {
-                        if (gameServerData.GameType == GameType.TeamSpeak3)
-                        {
-                            if (string.Equals(config.Namespace, TeamSpeakQuerySettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase))
-                                PopulateConfigFromNamespace(editModel, config);
-                            continue;
-                        }
-
                         if (string.Equals(config.Namespace, VpnProtectionSettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase)
                             && !gameServerSettingsService.TryValidateVpnProtectionSettings(config, out var vpnErrors))
                         {
@@ -414,9 +416,6 @@ public class GameServersController(
                 Logger.LogWarning(ex, "Failed to fetch configurations for game server {GameServerId}", id);
                 return StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
-
-            if (gameServerData.GameType == GameType.TeamSpeak3)
-                return View(editModel);
 
             // Fetch global defaults for moderation and events override placeholders
             try
@@ -491,15 +490,9 @@ public class GameServersController(
             if (!ModelState.IsValid)
                 return await RedisplayTeamSpeakQueryAsync(id, model, cancellationToken).ConfigureAwait(false);
 
-            var saved = await repositoryApiClient.GameServerConfigurations.V1.GetConfigurations(id, cancellationToken).ConfigureAwait(false);
-            if (!saved.IsSuccess || saved.Result?.Data?.Items is null)
-            {
-                Logger.LogWarning("Unable to read TeamSpeak query settings for server {GameServerId}", id);
-                return StatusCode(StatusCodes.Status503ServiceUnavailable);
-            }
-
-            var existing = saved.Result.Data.Items.FirstOrDefault(item =>
-                string.Equals(item.Namespace, TeamSpeakQuerySettingsConstants.Namespace, StringComparison.OrdinalIgnoreCase));
+            var (existing, readError) = await ReadTeamSpeakQueryAsync(id, cancellationToken).ConfigureAwait(false);
+            if (readError is not null)
+                return readError;
             if (!gameServerSettingsService.TryBuildTeamSpeakQueryConfiguration(model, existing, out var json, out var errors) || json is null)
             {
                 foreach (var error in errors)
@@ -533,6 +526,30 @@ public class GameServersController(
             Logger.LogWarning("TeamSpeak query settings service request timed out for server {GameServerId}", id);
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
+    }
+
+    private async Task<(ConfigurationDto? Configuration, IActionResult? Error)> ReadTeamSpeakQueryAsync(Guid id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await repositoryApiClient.GameServerConfigurations.V1
+                .GetConfiguration(id, TeamSpeakQuerySettingsConstants.Namespace, cancellationToken).ConfigureAwait(false);
+            if (result.IsNotFound)
+                return (null, null);
+            if (result.IsSuccess && result.Result?.Data is not null)
+                return (result.Result.Data, null);
+            Logger.LogWarning("Unable to read TeamSpeak query settings for server {GameServerId}", id);
+        }
+        catch (HttpRequestException)
+        {
+            Logger.LogWarning("TeamSpeak query settings read failed for server {GameServerId}", id);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Logger.LogWarning("TeamSpeak query settings read timed out for server {GameServerId}", id);
+        }
+
+        return (null, StatusCode(StatusCodes.Status503ServiceUnavailable));
     }
 
     private async Task<IActionResult> RedisplayTeamSpeakQueryAsync(Guid id, TeamSpeakQuerySettingsViewModel model, CancellationToken cancellationToken)
@@ -1039,14 +1056,8 @@ public class GameServersController(
                 Title = model.GameServer.Title,
                 Hostname = model.GameServer.Hostname,
                 QueryPort = model.GameServer.QueryPort,
-                Platform = model.GameServer.Platform,
-                AgentEnabled = existing.AgentEnabled,
-                RconEnabled = existing.RconEnabled,
-                BanFileSyncEnabled = existing.BanFileSyncEnabled,
-                BanFileRootPath = existing.BanFileRootPath,
-                ServerListEnabled = existing.ServerListEnabled
+                Platform = model.GameServer.Platform
             };
-            update.SetFileTransportProperties(existing.FileTransportEnabled, existing.FileTransportType);
             var result = await repositoryApiClient.GameServers.V1.UpdateGameServer(update, cancellationToken).ConfigureAwait(false);
             if (result.IsSuccess)
             {

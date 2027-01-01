@@ -40,8 +40,10 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
         if (allowed)
             Assert.Contains("Leave blank to keep it.", html, StringComparison.Ordinal);
         else
-            scenario.RepositoryClient.Verify(client => client.GameServerConfigurations.V1.GetConfigurations(
-                It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+            scenario.RepositoryClient.Verify(client => client.GameServerConfigurations.V1.GetConfiguration(
+                It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        scenario.RepositoryClient.Verify(client => client.GameServerConfigurations.V1.GetConfigurations(
+            It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
@@ -52,7 +54,7 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
     {
         var scenario = Scenario();
         if (!configured)
-            SetConfigurations(scenario, []);
+            SetQueryConfiguration(scenario, null);
         UpsertConfigurationDto? written = null;
         scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.UpsertConfiguration(
                 scenario.GameServerId, "teamspeak-query", It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()))
@@ -73,6 +75,8 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
         Assert.Equal(9987, json.RootElement.GetProperty("voicePort").GetInt32());
         scenario.RepositoryClient.Verify(client => client.GameServers.V1.UpdateGameServer(
             It.IsAny<EditGameServerDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        scenario.RepositoryClient.Verify(client => client.GameServerConfigurations.V1.GetConfigurations(
+            It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
@@ -129,14 +133,21 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
         VerifyNoUpsert(scenario);
     }
 
-    [Fact]
-    public async Task FailedCredentialRequest_DoesNotLogTheExceptionBodyOrClaimSuccess()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FailedCredentialRequest_DoesNotLogTheExceptionBodyOrClaimSuccess(bool failRead)
     {
         var scenario = Scenario();
         const string password = "synthetic-secret-in-api-error";
-        scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.UpsertConfiguration(
-                scenario.GameServerId, "teamspeak-query", It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new HttpRequestException(password));
+        if (failRead)
+            scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.GetConfiguration(
+                    scenario.GameServerId, "teamspeak-query", It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new HttpRequestException(password));
+        else
+            scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.UpsertConfiguration(
+                    scenario.GameServerId, "teamspeak-query", It.IsAny<UpsertConfigurationDto>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new HttpRequestException(password));
         var logger = new Mock<ILogger<GameServersController>>();
         await using var host = await PortalWebTestHost.CreateAsync(services =>
         {
@@ -150,6 +161,14 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/Errors/Display/503", response.Headers.Location?.ToString());
         Assert.DoesNotContain(password, await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        if (failRead)
+        {
+            using var page = await host.Client.GetAsync($"/GameServers/Edit/{scenario.GameServerId}");
+            Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
+            Assert.Equal("/Errors/Display/503", page.Headers.Location?.ToString());
+            Assert.DoesNotContain(password, await page.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
         Assert.Contains(logger.Invocations, invocation => invocation.Method.Name == "Log");
         foreach (var invocation in logger.Invocations)
             Assert.DoesNotContain(password, string.Join(" ", invocation.Arguments), StringComparison.Ordinal);
@@ -159,15 +178,15 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
     public async Task InitialConfiguration_RequiresPasswordAndUnavailableReadsNeverBecomeEmptySettings()
     {
         var scenario = Scenario();
-        SetConfigurations(scenario, []);
+        SetQueryConfiguration(scenario, null);
         await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
         Authenticate(host);
         using var initial = await Post(host, $"/GameServers/SaveTeamSpeakQuery/{scenario.GameServerId}", Fields(""));
         Assert.Equal(HttpStatusCode.OK, initial.StatusCode);
         Assert.Contains("password", await initial.Content.ReadAsStringAsync(), StringComparison.Ordinal);
-        scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.GetConfigurations(
-                scenario.GameServerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ApiResult<CollectionModel<ConfigurationDto>>(HttpStatusCode.ServiceUnavailable));
+        scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.GetConfiguration(
+                scenario.GameServerId, "teamspeak-query", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<ConfigurationDto>(HttpStatusCode.ServiceUnavailable));
 
         using var unavailable = await Post(host, $"/GameServers/SaveTeamSpeakQuery/{scenario.GameServerId}", Fields("synthetic-password"));
         Assert.Equal(HttpStatusCode.Redirect, unavailable.StatusCode);
@@ -184,7 +203,7 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
             Namespace = "teamspeak-query",
             Configuration = /*lang=json,strict*/ """{"schemaVersion":2,"password":"synthetic-saved-query-password"}"""
         }))!;
-        SetConfigurations(scenario, [saved]);
+        SetQueryConfiguration(scenario, saved);
         await using var host = await PortalWebTestHost.CreateAsync(scenario.ConfigureServices);
         Authenticate(host);
         using var page = await host.Client.GetAsync($"/GameServers/Edit/{scenario.GameServerId}");
@@ -235,10 +254,18 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
         Assert.Equal(HttpStatusCode.Redirect, edit.StatusCode);
         Assert.NotNull(updated);
         Assert.Equal("Updated synthetic voice metadata", updated.Title);
-        Assert.Equal(scenario.GameServer.RconEnabled, updated.RconEnabled);
+        Assert.Null(updated.AgentEnabled);
+        Assert.Null(updated.RconEnabled);
+        Assert.Null(updated.BanFileSyncEnabled);
+        Assert.Null(updated.BanFileRootPath);
+        Assert.Null(updated.ServerListEnabled);
+        Assert.Null(updated.FileTransportEnabled);
+        Assert.Null(updated.FileTransportType);
         VerifyNoUpsert(scenario);
         scenario.RepositoryClient.Verify(client => client.GameServerConfigurations.V1.GetConfigurations(
             It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        scenario.RepositoryClient.Verify(client => client.GameServerConfigurations.V1.GetConfiguration(
+            It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     internal static MapControlScenario Scenario(GameType type = GameType.TeamSpeak3)
@@ -273,14 +300,19 @@ public sealed partial class TeamSpeakQuerySettingsHttpTests
                 voicePort = 9987
             })
         }))!;
-        SetConfigurations(scenario, [saved]);
+        SetQueryConfiguration(scenario, saved);
+        scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.GetConfigurations(
+                It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Synthetic unrelated FTP/SFTP credential is unreadable."));
         return scenario;
     }
 
-    internal static void SetConfigurations(MapControlScenario scenario, ConfigurationDto[] items)
-        => scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.GetConfigurations(scenario.GameServerId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ApiResult<CollectionModel<ConfigurationDto>>(HttpStatusCode.OK,
-                new ApiResponse<CollectionModel<ConfigurationDto>>(new CollectionModel<ConfigurationDto>(items))));
+    internal static void SetQueryConfiguration(MapControlScenario scenario, ConfigurationDto? configuration)
+        => scenario.RepositoryClient.Setup(client => client.GameServerConfigurations.V1.GetConfiguration(
+                scenario.GameServerId, "teamspeak-query", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(configuration is null
+                ? new ApiResult<ConfigurationDto>(HttpStatusCode.NotFound)
+                : new ApiResult<ConfigurationDto>(HttpStatusCode.OK, new ApiResponse<ConfigurationDto>(configuration)));
 
     private static void Authenticate(PortalWebTestHost host, string profile = TestPrincipalProfiles.SeniorAdmin)
         => host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, profile);
