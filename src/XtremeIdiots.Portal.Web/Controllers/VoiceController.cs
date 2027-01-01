@@ -72,7 +72,7 @@ public sealed class VoiceController(IRepositoryApiClient repository, IConfigurat
     [Authorize(Policy = AuthPolicies.Voice_Read)]
     public async Task<IActionResult> Profile(Guid id, int skip = 0, CancellationToken cancellationToken = default)
     {
-        if (id == Guid.Empty || skip < 0 || skip > int.MaxValue - 20)
+        if (!ModelState.IsValid || id == Guid.Empty || skip < 0 || skip > int.MaxValue - 20)
             return BadRequest();
         var result = await repository.Voice.V1.GetProfile(id, cancellationToken).ConfigureAwait(false);
         if (result.StatusCode == System.Net.HttpStatusCode.NotFound)

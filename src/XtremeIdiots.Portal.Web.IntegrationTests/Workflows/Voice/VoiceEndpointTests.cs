@@ -130,7 +130,25 @@ public sealed class VoiceEndpointTests
         if (hasObservation)
             Assert.Contains("Sample Fraser", html);
         else
+        {
             Assert.Contains("No complete observation recorded", html);
+            Assert.DoesNotContain("Last observed channels and members are shown below", html);
+        }
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("2147483648")]
+    [InlineData("-1")]
+    [InlineData("2147483647")]
+    public async Task InvalidSessionOffsetsAreRejectedWithoutRepositoryReads(string skip)
+    {
+        var scenario = new VoiceScenario();
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.Configure);
+        host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, TestPrincipalProfiles.HeadAdmin);
+        using var response = await host.Client.GetAsync($"/Voice/Profile/{VoiceScenario.IdentityId}?skip={skip}");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        scenario.Repository.Verify(r => r.Voice.V1.GetProfile(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]

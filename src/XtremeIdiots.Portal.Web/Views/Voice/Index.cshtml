@@ -33,9 +33,13 @@
                             {
                                 <span>Public channels and membership are unavailable for this state. No one is confirmed connected now.</span>
                             }
-                            else
+                            else if (snapshot.ObservedUtc is not null)
                             {
                                 <span>Last observed channels and members are shown below. They are not confirmed connected now.</span>
+                            }
+                            else
+                            {
+                                <span>No complete channel or membership observation is available. No one is confirmed connected now.</span>
                             }
                         </div>
                     }
