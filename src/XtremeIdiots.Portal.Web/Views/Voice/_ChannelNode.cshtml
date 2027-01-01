@@ -1,0 +1,115 @@
+@model XtremeIdiots.Portal.Web.ViewModels.VoiceChannelNodeViewModel
+@using XtremeIdiots.Portal.Web.ViewModels
+@{
+    var node = Model.Node;
+    var channel = node.Channel;
+    var spacer = node.Spacer;
+    var elevated = Model.Tree.Elevated;
+    var metadata = elevated?.Channels.FirstOrDefault(c => c.ChannelId == channel.ChannelId);
+    var publicMembers = elevated is null
+        ? Model.Tree.Snapshot.Members.Where(m => m.ChannelId == channel.ChannelId).OrderBy(m => m.Order).ToList()
+        : [];
+    var elevatedMembers = elevated is null
+        ? []
+        : elevated.Members.Where(m => m.ChannelId == channel.ChannelId).OrderBy(m => m.Order).ToList();
+    var memberCount = publicMembers.Count + elevatedMembers.Count;
+    var expandable = memberCount > 0 || node.Children.Count > 0;
+}
+@functions {
+    private void ChannelLabel(VoiceChannelNode node, VoiceSpacer? spacer, int memberCount)
+    {
+        if (spacer is not null)
+        {
+            <span class="voice-tree__spacer voice-tree__spacer--@spacer.Alignment.ToString().ToLowerInvariant()">
+                @if (spacer.Alignment == VoiceSpacerAlignment.Repeat)
+                {
+                    <span aria-hidden="true">@spacer.DisplayText</span><span class="visually-hidden">@spacer.Text</span>
+                }
+                else
+                {
+                    @spacer.Text
+                }
+            </span>
+        }
+        else
+        {
+            if (node.IconUrl is { } iconUrl)
+            {
+                <img class="voice-tree__icon" src="@iconUrl" alt="" width="16" height="16" loading="lazy" />
+            }
+            else
+            {
+                <i class="voice-tree__icon fa-solid fa-fw @(node.Channel.PasswordProtected ? "fa-lock" : "fa-comments")" aria-hidden="true"></i>
+            }
+            <span class="voice-tree__name">@node.Channel.Name</span>
+            if (node.Channel.PasswordProtected)
+            {
+                <span class="visually-hidden">Password protected</span>
+            }
+        }
+        if (memberCount > 0)
+        {
+            <span class="voice-tree__count badge rounded-pill text-bg-secondary">@memberCount<span class="visually-hidden"> connected</span></span>
+        }
+    }
+}
+<li class="voice-tree__channel">
+    @if (expandable)
+    {
+        <details open>
+            <summary class="voice-tree__row">
+                <i class="voice-tree__toggle fa-solid fa-fw fa-chevron-right" aria-hidden="true"></i>
+                @{ ChannelLabel(node, spacer, memberCount); }
+            </summary>
+            @if (!string.IsNullOrWhiteSpace(metadata?.Topic))
+            {
+                <p class="voice-tree__meta">@metadata.Topic</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(metadata?.Description))
+            {
+                <p class="voice-tree__meta">@metadata.Description</p>
+            }
+            <ul class="voice-tree__branch">
+                @foreach (var member in publicMembers)
+                {
+                    <li class="voice-tree__row voice-tree__member">
+                        <i class="voice-tree__icon fa-solid fa-fw fa-user" aria-hidden="true"></i>
+                        <flag-image country-code="@member.CountryCode" alt="@(member.CountryName ?? "Country unknown")" title="@(member.CountryName ?? "Country unknown")" />
+                        <span class="voice-tree__name">@member.Nickname</span>
+                    </li>
+                }
+                @foreach (var member in elevatedMembers)
+                {
+                    <li class="voice-tree__row voice-tree__member">
+                        <i class="voice-tree__icon fa-solid fa-fw fa-user" aria-hidden="true"></i>
+                        <flag-image country-code="@member.CountryCode" alt="@(member.CountryName ?? "Country unknown")" title="@(member.CountryName ?? "Country unknown")" />
+                        <a class="voice-tree__name" asp-action="Profile" asp-route-id="@member.VoiceIdentityId">@member.Nickname</a>
+                        @if (member.ServerGroupIds.Count > 0)
+                        {
+                            <span class="text-muted small">Groups: @string.Join(", ", member.ServerGroupIds)</span>
+                        }
+                    </li>
+                }
+                @foreach (var child in node.Children)
+                {
+                    <partial name="_ChannelNode" model="new VoiceChannelNodeViewModel(Model.Tree, child)" />
+                }
+            </ul>
+        </details>
+    }
+    else
+    {
+        <div class="voice-tree__row">
+            <span class="voice-tree__toggle" aria-hidden="true"></span>
+            @{ ChannelLabel(node, spacer, memberCount); }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(metadata?.Topic))
+        {
+            <p class="voice-tree__meta">@metadata.Topic</p>
+        }
+        @if (!string.IsNullOrWhiteSpace(metadata?.Description))
+        {
+            <p class="voice-tree__meta">@metadata.Description</p>
+        }
+    }
+</li>

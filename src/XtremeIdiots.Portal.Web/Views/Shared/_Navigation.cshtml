@@ -94,10 +94,30 @@
 
             @if (Guid.TryParse(Configuration["Voice:ServerId"], out var voiceServerId) && voiceServerId != Guid.Empty)
             {
-                <a class="nav-link text-white @Html.IsSelected("Voice", "Index")" asp-controller="Voice" asp-action="Index"
-                   data-testid="nav-voice">
-                    <i class="fa-solid fa-fw fa-headset" aria-hidden="true"></i> TeamSpeak
-                </a>
+                <div>
+                    <a class="nav-link text-white @(IsAnyControllerSelected("Voice") ? "active" : "")"
+                       href="#voiceMenu" data-bs-toggle="collapse" data-testid="nav-voice-toggle"
+                       aria-expanded="@(IsAnyControllerSelected("Voice") ? "true" : "false")">
+                        <i class="fa-solid fa-fw fa-headset" aria-hidden="true"></i> TeamSpeak
+                        <i class="fa-solid fa-fw fa-chevron-down float-end" aria-hidden="true"></i>
+                    </a>
+                    <div class="collapse @(IsAnyControllerSelected("Voice") ? "show" : "")" id="voiceMenu">
+                        <nav class="nav flex-column ms-3">
+                            <a class="nav-link text-white-50 @Html.IsSelected("Voice", "Index")" asp-controller="Voice"
+                               asp-action="Index" data-testid="nav-voice">
+                                <i class="fa-solid fa-fw fa-sitemap" aria-hidden="true"></i> Server View
+                            </a>
+                            <a policy="@AuthPolicies.Voice_Read" class="nav-link text-white-50 @Html.IsSelected("Voice", "Admin")"
+                               asp-controller="Voice" asp-action="Admin" data-testid="nav-voice-elevated">
+                                <i class="fa-solid fa-fw fa-eye" aria-hidden="true"></i> Elevated View
+                            </a>
+                            <a policy="@AuthPolicies.VoiceProfiles_Read" class="nav-link text-white-50 @Html.IsSelected("Voice", "Clients")"
+                               asp-controller="Voice" asp-action="Clients" data-testid="nav-voice-clients">
+                                <i class="fa-solid fa-fw fa-address-book" aria-hidden="true"></i> Voice Clients
+                            </a>
+                        </nav>
+                    </div>
+                </div>
             }
 
             <a policy="@AuthPolicies.Dashboard_Read" class="nav-link text-white @Html.IsSelected("Dashboard", "Index")"

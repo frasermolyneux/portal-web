@@ -68,6 +68,12 @@ Handlers often combine multiple checks. For example, `AdminActions.Edit` checks:
 3. GameAdmin/Moderator for the game type **and** ownership of the specific action, then
 4. Direct permission grant as a fallback
 
+## TeamSpeak
+
+`Voice.Read` (elevated channel tree) and `VoiceProfiles.Read` (voice client
+listing and profiles) require SeniorAdmin, Webmaster or HeadAdmin of any game.
+Neither is assignable as an additional permission. See [TeamSpeak](teamspeak.md).
+
 ## Portal Profile Archival
 
 `Users.Archive` is restricted to SeniorAdmin/Webmaster and is not assignable as

@@ -10,6 +10,7 @@ namespace XtremeIdiots.Portal.Web.Auth.Constants;
 public static class AuthPolicies
 {
     public const string Voice_Read = "Voice.Read";
+    public const string VoiceProfiles_Read = "VoiceProfiles.Read";
 
     // Map Rotations
     public const string MapRotations_Read = "MapRotations.Read";

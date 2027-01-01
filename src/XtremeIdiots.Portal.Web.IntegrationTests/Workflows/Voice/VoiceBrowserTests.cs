@@ -1,4 +1,7 @@
 using Microsoft.Playwright;
+using Moq;
+using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
+using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Voice;
 using XtremeIdiots.Portal.Web.IntegrationTests.Authentication;
 using XtremeIdiots.Portal.Web.IntegrationTests.Playwright;
 
@@ -36,10 +39,20 @@ public sealed class VoiceBrowserTests
         await Assertions.Expect(browser.Page.Locator(".ibox-content")).ToContainTextAsync("Elevated-only topic");
         await Screenshot(browser.Page, $"voice-elevated-{width}-{theme}");
         await browser.Page.GetByRole(AriaRole.Link, new() { Name = "Sample Fraser", Exact = true }).ClickAsync();
-        await Assertions.Expect(browser.Page.Locator("h5")).ToContainTextAsync("Voice profile - Sample Fraser");
-        await Assertions.Expect(browser.Page.Locator(".ibox-content")).ToContainTextAsync("Not observed closed");
+        await Assertions.Expect(browser.Page.GetByRole(AriaRole.Heading, new() { Name = "Voice profile - Sample Fraser" })).ToBeVisibleAsync();
+        await Assertions.Expect(browser.Page.Locator("#voiceUniqueId")).ToHaveTextAsync(VoiceScenario.UniqueIdentifier);
+        await Assertions.Expect(browser.Page.Locator(".table tbody")).ToContainTextAsync("Not observed closed");
         await Assertions.Expect(browser.Page.GetByRole(AriaRole.Link, new() { Name = "More sessions" })).ToBeVisibleAsync();
         await Screenshot(browser.Page, $"voice-profile-{width}-{theme}");
+        await browser.Page.GetByRole(AriaRole.Link, new() { Name = "Back to voice clients" }).ClickAsync();
+        var rows = browser.Page.Locator("#dataTable tbody");
+        await Assertions.Expect(rows).ToContainTextAsync("<script>sample</script>");
+        await Assertions.Expect(rows.Locator("script")).ToHaveCountAsync(0);
+        await Assertions.Expect(rows.GetByRole(AriaRole.Link, new() { Name = "Sample Fraser", Exact = true }))
+            .ToHaveAttributeAsync("href", $"/Voice/Profile/{VoiceScenario.IdentityId}");
+        await Screenshot(browser.Page, $"voice-clients-{width}-{theme}");
+        scenario.Repository.Verify(r => r.Voice.V1.GetProfiles(It.IsAny<string?>(), 0, It.IsAny<int>(),
+            VoiceProfilesOrder.LastSeenDesc, It.IsAny<CancellationToken>()), Times.AtLeastOnce);
         browser.AssertNoBrowserErrors();
     }
 

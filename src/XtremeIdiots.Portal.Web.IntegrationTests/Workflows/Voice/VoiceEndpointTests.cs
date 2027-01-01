@@ -2,6 +2,7 @@ using Moq;
 using MX.Api.Abstractions;
 using System.Net;
 using System.Text.Json;
+using XtremeIdiots.Portal.Repository.Abstractions.Constants.V1;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Voice;
 using XtremeIdiots.Portal.Web.IntegrationTests.Authentication;
 using XtremeIdiots.Portal.Web.IntegrationTests.Hosting;
@@ -171,10 +172,12 @@ public sealed class VoiceEndpointTests
             host.Client.DefaultRequestHeaders.Add(TestAuthenticationDefaults.HeaderName, role);
         using var tree = await host.Client.GetAsync("/Voice/Admin");
         using var profile = await host.Client.GetAsync($"/Voice/Profile/{VoiceScenario.IdentityId}?skip=20");
+        using var listing = await host.Client.GetAsync("/Voice/Clients");
         if (allowed)
         {
             Assert.Equal(HttpStatusCode.OK, tree.StatusCode);
             Assert.Equal(HttpStatusCode.OK, profile.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, listing.StatusCode);
             Assert.Contains("Elevated-only topic", await tree.Content.ReadAsStringAsync());
             Assert.Contains("Not observed closed", await profile.Content.ReadAsStringAsync());
             scenario.Repository.Verify(r => r.Voice.V1.GetSessions(VoiceScenario.IdentityId, null, null, 20, 20, It.IsAny<CancellationToken>()), Times.Once);
@@ -183,6 +186,11 @@ public sealed class VoiceEndpointTests
         {
             Assert.NotEqual(HttpStatusCode.OK, tree.StatusCode);
             Assert.NotEqual(HttpStatusCode.OK, profile.StatusCode);
+            Assert.NotEqual(HttpStatusCode.OK, listing.StatusCode);
+            using var data = await host.Client.PostAsync("/Voice/GetProfilesAjax", new StringContent("{}"));
+            Assert.NotEqual(HttpStatusCode.OK, data.StatusCode);
+            scenario.Repository.Verify(r => r.Voice.V1.GetProfiles(It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<VoiceProfilesOrder>(), It.IsAny<CancellationToken>()), Times.Never);
             scenario.Repository.Verify(r => r.Voice.V1.GetSnapshot(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
             scenario.Repository.Verify(r => r.Voice.V1.GetProfile(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
         }

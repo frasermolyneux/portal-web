@@ -24,10 +24,10 @@ internal static class PortalActionManifest
     public static IReadOnlyDictionary<PortalActionKind, int> ApprovedCounts { get; } =
         new Dictionary<PortalActionKind, int>
         {
-            [PortalActionKind.BrowserPage] = 102,
+            [PortalActionKind.BrowserPage] = 103,
             [PortalActionKind.DownloadOrStream] = 3,
             [PortalActionKind.ExternalCallback] = 3,
-            [PortalActionKind.HttpEndpoint] = 145,
+            [PortalActionKind.HttpEndpoint] = 146,
             [PortalActionKind.StateChange] = 83,
         };
 

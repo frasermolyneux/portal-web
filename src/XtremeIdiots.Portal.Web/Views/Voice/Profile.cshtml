@@ -1,6 +1,7 @@
 @model XtremeIdiots.Portal.Web.ViewModels.VoiceProfileViewModel
 @{
     ViewData["Title"] = "Voice profile";
+    var latest = Model.Skip == 0 && Model.Sessions.Items.Count > 0 ? Model.Sessions.Items.First() : null;
 }
 <div class="wrapper wrapper-content animated fadeInRight">
     <div class="row"><div class="col-12"><div class="container-fluid">
@@ -8,21 +9,48 @@
             <div class="ibox-title"><h5>Voice profile - @Model.Profile.Nickname</h5></div>
             <div class="ibox-content">
                 <dl class="detail-fields row">
+                    <div class="detail-field col-sm-6"><dt class="detail-label">Nickname</dt><dd class="detail-value">@Model.Profile.Nickname</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(Model.Profile.UniqueIdentifier))
+                    {
+                        <div class="detail-field col-sm-6">
+                            <dt class="detail-label">TeamSpeak unique ID</dt>
+                            <dd class="detail-value text-break">
+                                <code id="voiceUniqueId">@Model.Profile.UniqueIdentifier</code>
+                                <button type="button" class="btn btn-sm btn-link" data-copy-target="voiceUniqueId" aria-label="Copy unique ID">
+                                    <i class="fa-solid fa-fw fa-copy" aria-hidden="true"></i>
+                                </button>
+                            </dd>
+                        </div>
+                    }
+                    @if (latest is not null)
+                    {
+                        <div class="detail-field col-sm-6">
+                            <dt class="detail-label">Latest country</dt>
+                            <dd class="detail-value"><flag-image country-code="@latest.CountryCode" alt="" /> @(latest.CountryName ?? "Unknown")</dd>
+                        </div>
+                    }
                     <div class="detail-field col-sm-6"><dt class="detail-label">First observed</dt><dd class="detail-value">@Model.Profile.FirstSeenUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</dd></div>
                     <div class="detail-field col-sm-6"><dt class="detail-label">Last observed</dt><dd class="detail-value">@Model.Profile.LastSeenUtc.ToString("yyyy-MM-dd HH:mm:ss") UTC</dd></div>
                 </dl>
+            </div>
+        </div>
+        <div class="ibox">
+            <div class="ibox-title"><h5>Sessions</h5></div>
+            <div class="ibox-content">
                 <p class="text-muted">Sessions are inferred from collector observations, not exact connection times. An unclosed session does not confirm that this person is connected now. No Portal or player identity link is implied.</p>
                 <div class="table-responsive">
-                    <table class="table">
-                        <thead><tr><th>Observed start (UTC)</th><th>Last confirmed (UTC)</th><th>End (UTC)</th><th>Country</th><th>Observation notes</th></tr></thead>
+                    <table class="table table-striped table-hover">
+                        <thead><tr><th>Observed start (UTC)</th><th>Last confirmed (UTC)</th><th>End (UTC)</th><th>Observed duration</th><th>Country</th><th>Observation notes</th></tr></thead>
                         <tbody>
                             @foreach (var session in Model.Sessions.Items)
                             {
+                                var duration = (session.EndUtc ?? session.LastConfirmedUtc) - session.StartUtc;
                                 <tr>
                                     <td>@session.StartUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
                                     <td>@session.LastConfirmedUtc.ToString("yyyy-MM-dd HH:mm:ss")</td>
                                     <td>@(session.EndUtc?.ToString("yyyy-MM-dd HH:mm:ss") ?? "Not observed closed")</td>
-                                    <td><flag-image country-code="@session.CountryCode" alt="@(session.CountryName ?? "Country unknown")" /> @(session.CountryName ?? "Unknown")</td>
+                                    <td>@((int)duration.TotalHours)h @(duration.Minutes)m</td>
+                                    <td><flag-image country-code="@session.CountryCode" alt="" /> @(session.CountryName ?? "Unknown")</td>
                                     <td>@session.EndReason @(session.StartedAfterGap ? "Started after observation gap." : "") @(session.BoundariesInferred ? "Inferred boundaries." : "")</td>
                                 </tr>
                             }
@@ -32,10 +60,15 @@
                 @if (Model.Sessions.Items.Count == 0) { <p class="text-muted">No sessions recorded on this page.</p> }
             </div>
             <div class="ibox-footer">
-                <a asp-action="Admin" class="btn btn-outline-secondary">Back to TeamSpeak</a>
+                <a asp-action="Clients" class="btn btn-outline-secondary">Back to voice clients</a>
                 @if (Model.Skip > 0) { <a asp-action="Profile" asp-route-id="@Model.Profile.VoiceIdentityId" asp-route-skip="@(Math.Max(0, Model.Skip - 20))" class="btn btn-outline-secondary">Previous sessions</a> }
                 @if (Model.Sessions.HasMore) { <a asp-action="Profile" asp-route-id="@Model.Profile.VoiceIdentityId" asp-route-skip="@(Model.Skip + 20)" class="btn btn-outline-secondary">More sessions</a> }
             </div>
         </div>
     </div></div></div>
 </div>
+
+@section Scripts {
+    <script src="~/js/voice-profile.js" asp-append-version="true"></script>
+}
+
