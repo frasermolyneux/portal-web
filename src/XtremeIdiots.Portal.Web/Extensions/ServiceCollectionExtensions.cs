@@ -16,6 +16,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthorizationHandler, ChatLogAuthHandler>();
         services.AddSingleton<IAuthorizationHandler, AdminActionsAuthHandler>();
         services.AddSingleton<IAuthorizationHandler, PlayersAuthHandler>();
+        services.AddSingleton<IAuthorizationHandler, VoiceAuthHandler>();
         services.AddSingleton<IAuthorizationHandler, TagsAuthHandler>();
         services.AddSingleton<IAuthorizationHandler, DashboardAuthHandler>();
         services.AddSingleton<IAuthorizationHandler, DemosAuthHandler>();

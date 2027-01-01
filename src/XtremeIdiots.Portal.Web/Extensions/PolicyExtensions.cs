@@ -9,6 +9,7 @@ public static class PolicyExtensions
 {
     public static void AddXtremeIdiotsPolicies(this AuthorizationOptions options)
     {
+        options.AddPolicy(AuthPolicies.Voice_Read, policy => policy.Requirements.Add(new VoiceRead()));
         // Map Rotations
         options.AddPolicy(AuthPolicies.MapRotations_Read, policy => policy.Requirements.Add(new MapRotationsRead()));
         options.AddPolicy(AuthPolicies.MapRotations_Write, policy => policy.Requirements.Add(new MapRotationsWrite()));
