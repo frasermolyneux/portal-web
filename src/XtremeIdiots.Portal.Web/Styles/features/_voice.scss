@@ -1,5 +1,7 @@
 // TeamSpeak channel tree
 .voice-tree-window {
+    // Contains the absolutely positioned visually-hidden labels, which would otherwise stretch the page.
+    position: relative;
     height: min(34rem, 70vh);
     overflow: auto;
     padding: 0.5rem;
