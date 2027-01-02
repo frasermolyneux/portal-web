@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Caching.Memory;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Voice;
 using XtremeIdiots.Portal.Repository.Api.Client.V1;
 using XtremeIdiots.Portal.Web.Auth.Constants;
@@ -12,7 +13,7 @@ namespace XtremeIdiots.Portal.Web.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [SkipStatusCodePages]
 public sealed class VoiceController(IRepositoryApiClient repository, IConfiguration configuration,
-    ILogger<VoiceController> logger) : Controller
+    IMemoryCache cache, ILogger<VoiceController> logger) : Controller
 {
     private Guid? ServerId => Guid.TryParse(configuration["Voice:ServerId"], out var id) && id != Guid.Empty ? id : null;
 
@@ -39,7 +40,43 @@ public sealed class VoiceController(IRepositoryApiClient repository, IConfigurat
         var result = await repository.Voice.V1.GetPublicSnapshot(id, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess || result.Result?.Data is not { } snapshot)
             return Unavailable();
-        return Ok(snapshot);
+        var baseUrl = (configuration["XtremeIdiots:PortalBaseUrl"] ?? "https://portal.xtremeidiots.com").TrimEnd('/');
+        return Ok(new
+        {
+            snapshot.SchemaVersion,
+            snapshot.ServerId,
+            snapshot.Revision,
+            snapshot.ObservedUtc,
+            snapshot.State,
+            Channels = snapshot.Channels.Select(c => new VoiceFeedChannel(c.ChannelId, c.ParentChannelId, c.Order,
+                c.Name, c.IsSpacer, c.PasswordProtected, c.IconId is null ? null : baseUrl + VoiceIcons.Path(c.IconId))),
+            snapshot.Members
+        });
+    }
+
+    // Icon IDs are content checksums, so a stored image never changes for a given URL.
+    [HttpGet(VoiceIcons.Route + "/{iconId:long}")]
+    [AllowAnonymous]
+    [EnableCors("ForumIntegration")]
+    public async Task<IActionResult> Icon(long iconId, CancellationToken cancellationToken)
+    {
+        if (ServerId is not { } id || iconId is <= 0 or > uint.MaxValue)
+            return NotFound();
+        var key = (nameof(VoiceIcons), id, iconId);
+        if (!cache.TryGetValue(key, out VoiceIconDto? icon) || icon is null)
+        {
+            var result = await repository.Voice.V1.GetIcon(id, iconId, cancellationToken).ConfigureAwait(false);
+            if (result.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return NotFound();
+            if (!result.IsSuccess || result.Result?.Data is not { } stored)
+                return Unavailable();
+            icon = cache.Set(key, stored, TimeSpan.FromDays(1));
+        }
+
+        Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'";
+        return File(icon.Content, icon.ContentType);
     }
 
     [HttpGet]
@@ -57,7 +94,7 @@ public sealed class VoiceController(IRepositoryApiClient repository, IConfigurat
             Channels = snapshot.Channels.Select(c => new VoicePublicChannelDto
             {
                 ChannelId = c.ChannelId, ParentChannelId = c.ParentChannelId, Order = c.Order, Name = c.Name,
-                IsSpacer = c.IsSpacer, PasswordProtected = c.PasswordProtected
+                IsSpacer = c.IsSpacer, PasswordProtected = c.PasswordProtected, IconId = c.IconId
             }).ToArray(),
             Members = snapshot.Members.Select(m => new VoicePublicMemberDto
             {
@@ -96,7 +133,7 @@ public sealed class VoiceController(IRepositoryApiClient repository, IConfigurat
     private IActionResult Unavailable()
     {
         logger.LogWarning("Voice data unavailable for configured server {ServerId}", ServerId);
-        if (RouteData.Values["action"]?.ToString() == nameof(PublicSnapshot))
+        if (RouteData.Values["action"]?.ToString() is nameof(PublicSnapshot) or nameof(Icon))
             return StatusCode(StatusCodes.Status503ServiceUnavailable);
         Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         return View("Unavailable");
@@ -108,7 +145,7 @@ public sealed class VoiceController(IRepositoryApiClient repository, IConfigurat
         {
             context.ExceptionHandled = true;
             context.Result = requestException.StatusCode == System.Net.HttpStatusCode.NotFound &&
-                context.ActionDescriptor.RouteValues["action"] == nameof(Profile) ? NotFound() : Unavailable();
+                context.ActionDescriptor.RouteValues["action"] is nameof(Profile) or nameof(Icon) ? NotFound() : Unavailable();
         }
         else if (context.Exception is OperationCanceledException && !HttpContext.RequestAborted.IsCancellationRequested)
         {

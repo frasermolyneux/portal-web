@@ -31,6 +31,37 @@ public sealed class VoiceEndpointTests
         scenario.Repository.Verify(r => r.Voice.V1.GetSnapshot(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task ChannelIconsAreLinkedFromFeedAndTreeAndServedCacheable()
+    {
+        var scenario = new VoiceScenario();
+        await using var host = await PortalWebTestHost.CreateAsync(scenario.Configure);
+        var path = $"/api/integration/v1/voice/icons/{VoiceScenario.IconId}";
+
+        using var feed = JsonDocument.Parse(await host.Client.GetStringAsync("/api/integration/v1/voice"));
+        var channel = feed.RootElement.GetProperty("channels").EnumerateArray().Single(c => c.TryGetProperty("iconUrl", out _));
+        Assert.Equal($"https://portal.xtremeidiots.com{path}", channel.GetProperty("iconUrl").GetString());
+        Assert.Contains($"src=\"{path}\" alt=\"\"", await host.Client.GetStringAsync("/Voice"));
+
+        for (var request = 0; request < 2; request++)
+        {
+            using var icon = await host.Client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, icon.StatusCode);
+            Assert.Equal("image/png", icon.Content.Headers.ContentType?.MediaType);
+            Assert.Equal("public, max-age=31536000, immutable", icon.Headers.GetValues("Cache-Control").Single());
+            Assert.Equal("nosniff", icon.Headers.GetValues("X-Content-Type-Options").Single());
+            Assert.Equal("default-src 'none'", icon.Headers.GetValues("Content-Security-Policy").Single());
+            Assert.Equal(VoiceScenario.IconContent, await icon.Content.ReadAsByteArrayAsync());
+        }
+
+        scenario.Repository.Verify(r => r.Voice.V1.GetIcon(VoiceScenario.ServerId, VoiceScenario.IconId, It.IsAny<CancellationToken>()), Times.Once);
+        scenario.Repository.Setup(r => r.Voice.V1.GetIcon(VoiceScenario.ServerId, 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiResult<VoiceIconDto>(HttpStatusCode.NotFound));
+        using var missing = await host.Client.GetAsync("/api/integration/v1/voice/icons/1");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.True(missing.Headers.CacheControl?.NoStore);
+    }
+
     [Theory]
     [InlineData(VoiceSnapshotState.Online)]
     [InlineData(VoiceSnapshotState.Stale)]

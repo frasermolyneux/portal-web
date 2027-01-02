@@ -11,7 +11,7 @@ the application. Verify navigation and the projection after activation.
 The GUID identifies a repository server record with `GameType.TeamSpeak3`.
 Record creation and activation are separately owned and must wait until every
 inventory consumer supports that type. The web application resolves Repository
-client and abstractions v6.0.8; v6.0.4 cannot decode the `TeamSpeak3` enum value.
+client and abstractions v6.0.10; v6.0.4 cannot decode the `TeamSpeak3` enum value.
 Without configuration navigation hides the feature and a direct
 Portal visit reports unknown status; the
 integration endpoint returns 503. No synthetic production roster is provided.
@@ -20,7 +20,8 @@ integration endpoint returns 503. No synthetic production roster is provided.
 spacer and password-protected channels, as a collapsible tree in a fixed-height
 scrollable window. Siblings follow the collector's `order`. Top-level TeamSpeak
 spacers (`[cspacer]`, `[lspacer]`, `[rspacer]`, `[*spacer]`) render as headings
-or rules instead of their raw names. Channels without icon data use a lock or
+or rules instead of their raw names. Channels show their TeamSpeak icon when the
+repository holds the image, otherwise a lock or
 chat fallback glyph. Country flags use collector-provided
 country data and local assets, never client IP lookups. Unknown means no current
 trustworthy complete observation is available; `observedUtc` may still identify a
@@ -61,18 +62,25 @@ integrations; dedicated voice views remain read-only.
 ## portal-invision contract
 
 GET `/api/integration/v1/voice` anonymously, using the existing `ForumIntegration`
-CORS origin allowlist. The response is the v6.0.8 `VoicePublicSnapshotDto`, with
-camelCase JSON names:
+CORS origin allowlist. The response is the repository's `VoicePublicSnapshotDto`
+with each channel's icon ID replaced by an icon URL, in camelCase JSON:
 
 - `schemaVersion`, `serverId`, `revision`, `observedUtc`, `state`
 - `channels`: `channelId`, `parentChannelId`, `order`, `name`, `isSpacer`,
-  `passwordProtected`
+  `passwordProtected`, and optionally `iconUrl`
 - `members`: `channelId`, `order`, `nickname`, `countryCode`, `countryName`
+
+`iconUrl` is an absolute Portal URL and is omitted when no icon image is stored;
+use a fallback glyph then, and give the image an empty `alt`.
+GET `/api/integration/v1/voice/icons/{iconId}` anonymously returns the PNG, GIF
+or JPEG for the configured voice server only. Icon IDs are content checksums, so
+successful responses are `public, max-age=31536000, immutable`, with `nosniff`
+and `default-src 'none'`. The Portal also caches them in memory.
 
 `state` is a string: `Unknown`, `Online`, `Stale`, or `Offline`. Use `observedUtc`
 as the observation timestamp; display no connected/zero-user claim for Unknown
 or 503. Unknown/Stale/Offline responses contain no public channels or members. Preserve all channels and sibling
 order, associate members by channelId, and render names as text, never HTML.
-Do not cache responses: both public and elevated routes send no-store.
+Do not cache the feed: both public and elevated routes send no-store.
 No identity/profile links, IPs, unique identifiers, groups, topics, descriptions
 or credentials are exposed to forum consumers. There is no public sessions API.
