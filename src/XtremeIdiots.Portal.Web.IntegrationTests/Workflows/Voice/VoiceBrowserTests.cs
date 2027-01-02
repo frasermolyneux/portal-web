@@ -46,6 +46,15 @@ public sealed class VoiceBrowserTests
                 return page.scrollHeight === height && page.scrollWidth <= innerWidth;
             }
             """));
+        // A repeating spacer clips its long text, so the hidden label after it must not widen the tree window.
+        Assert.True(await browser.Page.EvaluateAsync<bool>("""
+            () => {
+                const tree = document.querySelector('.voice-tree-window');
+                tree.querySelector('.voice-tree__spacer').innerHTML =
+                    `<span aria-hidden="true">${'-'.repeat(400)}</span><span class="visually-hidden">-</span>`;
+                return tree.scrollWidth <= tree.clientWidth;
+            }
+            """));
         await browser.Page.GetByRole(AriaRole.Link, new() { Name = "Elevated view", Exact = true }).ClickAsync();
         await Assertions.Expect(browser.Page.Locator(".ibox-content")).ToContainTextAsync("Elevated-only topic");
         await Screenshot(browser.Page, $"voice-elevated-{width}-{theme}");

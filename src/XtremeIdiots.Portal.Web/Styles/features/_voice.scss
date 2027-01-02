@@ -79,6 +79,8 @@ img.voice-tree__icon {
 }
 
 .voice-tree__spacer {
+    // Clips the hidden label along with the repeated spacer text.
+    position: relative;
     flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
