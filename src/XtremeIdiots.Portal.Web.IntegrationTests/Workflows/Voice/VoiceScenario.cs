@@ -15,6 +15,9 @@ internal sealed class VoiceScenario
     public readonly static Guid ServerId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     public readonly static Guid IdentityId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     public const string UniqueIdentifier = "sampleUniqueId1234567890abc=";
+    public const long IconId = 4000000000;
+    public readonly static byte[] IconContent = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOwal/7HwAE2wJuyyUC6AAAAABJRU5ErkJggg==");
     public Mock<IRepositoryApiClient> Repository { get; } = new() { DefaultValue = DefaultValue.Mock };
     public VoiceSnapshotDto Snapshot { get; }
 
@@ -27,7 +30,7 @@ internal sealed class VoiceScenario
             Channels = hasObservation ? [
                 new() { ChannelId = 1, Name = "Sample XI TeamSpeak", Order = 0 },
                 new() { ChannelId = 2, ParentChannelId = 1, Name = "Lobby", Order = 0, Topic = "Elevated-only topic" },
-                new() { ChannelId = 3, ParentChannelId = 1, Name = "Call of Duty", Order = 1 },
+                new() { ChannelId = 3, ParentChannelId = 1, Name = "Call of Duty", Order = 1, IconId = IconId },
                 new() { ChannelId = 4, ParentChannelId = 1, Name = "Admin lounge", Order = 2, PasswordProtected = true },
                 new() { ChannelId = 5, Name = "[cspacer1]Social", Order = 1, IsSpacer = true },
                 new() { ChannelId = 6, Name = "Away", Order = 2 }
@@ -44,13 +47,15 @@ internal sealed class VoiceScenario
             Channels = state == VoiceSnapshotState.Online ? Snapshot.Channels.Select(c => new VoicePublicChannelDto
             {
                 ChannelId = c.ChannelId, ParentChannelId = c.ParentChannelId, Name = c.Name,
-                Order = c.Order, IsSpacer = c.IsSpacer, PasswordProtected = c.PasswordProtected
+                Order = c.Order, IsSpacer = c.IsSpacer, PasswordProtected = c.PasswordProtected, IconId = c.IconId
             }).ToArray() : [],
             Members = state == VoiceSnapshotState.Online ? Snapshot.Members.Select(m => new VoicePublicMemberDto
             {
                 ChannelId = m.ChannelId, Nickname = m.Nickname, CountryCode = m.CountryCode, CountryName = m.CountryName
             }).ToArray() : []
         };
+        Repository.Setup(r => r.Voice.V1.GetIcon(ServerId, IconId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result(new VoiceIconDto { ContentType = "image/png", Content = IconContent }));
         Repository.Setup(r => r.Voice.V1.GetPublicSnapshot(ServerId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result(publicSnapshot));
         Repository.Setup(r => r.Voice.V1.GetSnapshot(ServerId, It.IsAny<CancellationToken>()))

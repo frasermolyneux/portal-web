@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using XtremeIdiots.Portal.Repository.Abstractions.Models.V1.Voice;
 
@@ -43,12 +44,26 @@ public sealed record VoiceTreeViewModel(VoicePublicSnapshotDto Snapshot, VoiceSn
     }
 }
 
+public static class VoiceIcons
+{
+    public const string Route = "/api/integration/v1/voice/icons";
+
+    public static string? Path(long? iconId)
+    {
+        return iconId is { } id ? $"{Route}/{id}" : null;
+    }
+}
+
+/// <summary>Public feed channel: the repository allowlist with the icon ID replaced by a URL consumers can load.</summary>
+public sealed record VoiceFeedChannel(long ChannelId, long? ParentChannelId, long Order, string Name, bool IsSpacer,
+    bool PasswordProtected, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? IconUrl);
+
 public sealed record VoiceChannelNode(VoicePublicChannelDto Channel)
 {
     public List<VoiceChannelNode> Children { get; } = [];
 
     /// <summary>TeamSpeak channel icon; a glyph is shown when absent.</summary>
-    public string? IconUrl { get; init; }
+    public string? IconUrl => VoiceIcons.Path(Channel.IconId);
 
     public VoiceSpacer? Spacer => Channel.IsSpacer && Channel.ParentChannelId is null or 0
         ? VoiceSpacer.Parse(Channel.Name)

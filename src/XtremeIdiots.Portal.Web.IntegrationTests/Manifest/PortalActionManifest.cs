@@ -27,7 +27,7 @@ internal static class PortalActionManifest
             [PortalActionKind.BrowserPage] = 103,
             [PortalActionKind.DownloadOrStream] = 3,
             [PortalActionKind.ExternalCallback] = 3,
-            [PortalActionKind.HttpEndpoint] = 146,
+            [PortalActionKind.HttpEndpoint] = 147,
             [PortalActionKind.StateChange] = 83,
         };
 
@@ -65,7 +65,7 @@ internal static class PortalActionManifest
             descriptor.ActionName.StartsWith("Search", StringComparison.Ordinal) ||
             descriptor.ActionName is "Browse" or "Status" or "WhoAmI" ||
             (descriptor.ControllerName == "Maps" && descriptor.ActionName == "Insights") ||
-            (descriptor.ControllerName == "Voice" && descriptor.ActionName == "PublicSnapshot") ||
+            (descriptor.ControllerName == "Voice" && descriptor.ActionName is "PublicSnapshot" or "Icon") ||
             (descriptor.ControllerName == "MapDownloads" && isSafeMethod && descriptor.ActionName != "Index")
             ? PortalActionKind.HttpEndpoint
             : !isSafeMethod && (!isApiController || IsMutationAction(descriptor.ActionName))

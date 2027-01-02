@@ -333,6 +333,7 @@ XtremeIdiots.Portal.Web.Controllers.UserController#TeamAccess#GET#User/TeamAcces
 XtremeIdiots.Portal.Web.Controllers.UserController#UpdateUserNotificationPreferences#POST#User/UpdateUserNotificationPreferences#(XtremeIdiots.Portal.Web.ViewModels.ManageUserNotificationPreferencesUpdateModel)|StateChange
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Admin#GET#Voice/Admin#()|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Clients#GET#Voice/Clients#()|BrowserPage
+XtremeIdiots.Portal.Web.Controllers.VoiceController#Icon#GET#api/integration/v1/voice/icons/{iconId:long}#(System.Int64)|HttpEndpoint
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Index#GET#Voice/Index#()|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.VoiceController#Profile#GET#Voice/Profile#(System.Guid,System.Int32)|BrowserPage
 XtremeIdiots.Portal.Web.Controllers.VoiceController#PublicSnapshot#GET#api/integration/v1/voice#()|HttpEndpoint
