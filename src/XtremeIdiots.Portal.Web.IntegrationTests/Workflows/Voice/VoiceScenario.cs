@@ -17,7 +17,7 @@ internal sealed class VoiceScenario
     public const string UniqueIdentifier = "sampleUniqueId1234567890abc=";
     public const long IconId = 4000000000;
     public readonly static byte[] IconContent = Convert.FromBase64String(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpzVgAAAABJRU5ErkJggg==");
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGOwal/7HwAE2wJuyyUC6AAAAABJRU5ErkJggg==");
     public Mock<IRepositoryApiClient> Repository { get; } = new() { DefaultValue = DefaultValue.Mock };
     public VoiceSnapshotDto Snapshot { get; }
 

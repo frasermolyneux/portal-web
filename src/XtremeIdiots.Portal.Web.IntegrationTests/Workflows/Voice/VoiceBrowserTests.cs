@@ -25,6 +25,8 @@ public sealed class VoiceBrowserTests
         await Assertions.Expect(browser.Page.Locator(".ibox-content")).ToContainTextAsync("Sample Fraser");
         await Assertions.Expect(browser.Page.Locator(".ibox-content script")).ToHaveCountAsync(0);
         await Assertions.Expect(browser.Page.Locator(".ibox-content a")).ToHaveCountAsync(0);
+        // The channel icon must load and decode under the portal's content security policy.
+        await Assertions.Expect(browser.Page.Locator("img.voice-tree__icon")).ToHaveJSPropertyAsync("naturalWidth", 1);
         await browser.Page.Locator(".wrapper-content").EvaluateAsync("""
             async root => {
                 const animations = root.getAnimations();
