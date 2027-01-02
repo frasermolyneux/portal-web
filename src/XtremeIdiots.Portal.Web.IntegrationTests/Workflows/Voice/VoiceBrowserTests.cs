@@ -35,6 +35,17 @@ public sealed class VoiceBrowserTests
             """);
         await browser.Page.WaitForFunctionAsync("() => document.documentElement.scrollWidth <= innerWidth");
         await Screenshot(browser.Page, $"voice-public-{width}-{theme}");
+        // A large tree, including its positioned screen-reader labels, must scroll inside the window, not the page.
+        Assert.True(await browser.Page.EvaluateAsync<bool>("""
+            () => {
+                const page = document.documentElement;
+                const height = page.scrollHeight;
+                const tree = document.querySelector('.voice-tree');
+                const rows = [...tree.children];
+                for (let i = 0; i < 100; i++) rows.forEach(row => tree.append(row.cloneNode(true)));
+                return page.scrollHeight === height && page.scrollWidth <= innerWidth;
+            }
+            """));
         await browser.Page.GetByRole(AriaRole.Link, new() { Name = "Elevated view", Exact = true }).ClickAsync();
         await Assertions.Expect(browser.Page.Locator(".ibox-content")).ToContainTextAsync("Elevated-only topic");
         await Screenshot(browser.Page, $"voice-elevated-{width}-{theme}");
